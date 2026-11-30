@@ -1,30 +1,11 @@
 # AGENTS.md — 智能校园教务问答平台 项目指南
 
-## 迁移状态（2026-11-30）
-
-本项目已从「电商商品问答」迁移为「校园教务问答」。已完成 P1 + P2：
-
-P1 可追责问答内核：
-- 条款级切分（`knowledge_service.split_into_clauses`）
-- 引用解析与校验（`rag/citation.py`）、`prompts.py` 集中管理话术
-- 真流式 + 流式引用校验（`rag/graph.py` 的 `evidence_graph` + `run_rag`）
-- 会话归属校验（`chat_service.session_belongs_to`）
-
-P2 平台化：
-- 三角色 RBAC（`models/user.py` 的 `role`；`api/dependencies.py` 的 `get_admin_user` / `get_staff_user`）
-- 用户角色管理接口（`api/v1/users.py`，管理员专用，禁止改自己）
-- 知识库 `doc_type` / `grade_years` / `status` / `error_msg` / `source_meta` 落库
-- Celery 异步索引接线（`knowledge_service.enqueue_index` + `tasks/index_task.py`，broker 不可用自动退回同步）
-- BM25 跨进程一致性（`retriever` 用 Chroma metadata 存 `index_version`，TTL 检查后重建）
-- 老库自动补列（`core/database.py` 的 `_ADDED_COLUMNS` + `_ensure_schema`）
-- 元数据过滤端到端可用（`POST /chat/{id}` 支持 `doc_type` / `grade`）
-
-待做：Redis 答案缓存、`data_query` 意图（个人成绩/学分查询）。
-**以 `README.md` 和 `docs/campus-qa-plan.md` 为准**，下方部分章节仍是迁移前的电商表述。
-
 ## 项目概述
 
 校园教务 RAG 问答系统。学生自然语言提问 → 向量/关键词混合检索规章知识库 → LLM 生成带条款引用的回答 → SSE 流式返回；检索不到或引用校验不通过时明确拒答。
+
+> 本项目由「电商商品问答」迁移而来，本文档为迁移后的准确描述。
+> 设计动机与取舍见 `docs/campus-qa-plan.md`，接口细节见 `docs/api.md`。
 
 ## 常用命令
 
@@ -32,31 +13,29 @@ P2 平台化：
 
 ```bash
 cd backend
-# 安装依赖
 pip install -r requirements.txt
-# 启动开发服务器
 uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 # API 文档自动生成在 http://localhost:8000/docs
+# 全量测试
+python -m pytest -q
 ```
 
 ### 前端（Next.js/React）
 
 ```bash
 cd frontend
-# 安装依赖
 npm install
-# 启动开发服务器
 npm run dev         # http://localhost:3000
-# 构建
 npm run build
 ```
 
 ### Docker 部署
 
 ```bash
-docker-compose up -d          # 启动全部 7 个服务
-docker-compose logs -f backend  # 查看后端日志
-docker-compose down -v        # 停止并清除数据
+docker-compose up -d              # postgres / redis / chromadb / backend / celery-worker / frontend / nginx
+docker-compose logs -f backend    # 查看后端日志
+docker-compose logs -f celery-worker
+docker-compose down -v            # 停止并清除数据
 ```
 
 ## 架构设计
@@ -65,62 +44,98 @@ docker-compose down -v        # 停止并清除数据
 
 ```
 api/v1/          # HTTP 路由层 — 只做参数校验和响应，逻辑委托给 services
-  auth.py        #   注册/登录/刷新Token
-  sessions.py    #   会话 CRUD
-  chat.py        #   SSE 流式问答（核心接口）
-  knowledge.py   #   知识库管理（管理员）
+  auth.py        #   注册/登录/刷新Token/当前用户
+  sessions.py    #   会话 CRUD + 消息历史
+  chat.py        #   SSE 流式问答（核心接口，支持 doc_type/grade 过滤）
+  knowledge.py   #   知识库管理（admin/teacher）
+  users.py       #   用户与角色管理（仅 admin）
 services/        # 业务逻辑层 — 无 HTTP 依赖，可被 API 和 Celery 复用
   auth_service.py
-  chat_service.py
-  knowledge_service.py
-models/          # SQLAlchemy ORM 模型（User, Session, Message, KnowledgeDoc）
+  chat_service.py        #   含会话归属校验 session_belongs_to
+  knowledge_service.py   #   切分/索引编排，index_document 统一同步与异步路径
+  memory_service.py      #   Token 感知历史窗口 + 规则化摘要
+  document_parser.py     #   PDF/DOCX/MD/TXT 解析与清洗
+  evaluation_service.py  #   检索与回答指标（规则化，不调 LLM）
+models/          # SQLAlchemy ORM（User, Session, Message, KnowledgeDoc）
 rag/             # RAG 管线核心
-  graph.py       #   LangGraph 状态图编排
-  retriever.py   #   混合检索（ChromaDB + BM25 + RRF）
+  graph.py       #   LangGraph 状态图：evidence_graph（决策+检索）+ 流式生成
+  retriever.py   #   混合检索（ChromaDB + BM25 + RRF）、元数据过滤、索引版本同步
   embeddings.py  #   向量化（API → TF-IDF → 哈希 三级降级）
-  reranker.py    #   重排序
-  generator.py   #   LLM 答案生成（OpenAI 兼容协议）
+  reranker.py    #   重排序（启发式关键词重叠）
+  generator.py   #   LLM 生成（OpenAI 兼容协议），strict 模式用于校验失败重写
+  router.py      #   意图路由（规则 + LLM 双层）
+  citation.py    #   引用抽取、校验、来源构建（纯函数）
+  prompts.py     #   教务人设、引用规则、拒答话术
 core/            # 基础设施（config, database, redis, security）
-tasks/           # Celery 异步任务
+tasks/           # Celery 异步索引（状态机 + 重试）
 ```
 
 ### 数据模型关系
 
 ```
-User (1) ──→ (*) Session (1) ──→ (*) Message
-                                      ├─ role: "user" | "assistant"
-                                      └─ citations: JSON (引用来源)
+User (role: admin | teacher | student)
+  └─(1:*)─ Session ─(1:*)─ Message
+                             ├─ role: "user" | "assistant"
+                             └─ citations: JSON（答案真正引用到的条款）
 
-KnowledgeDoc (独立，不关联用户)
-  ├─ content: 商品详细描述文本
-  ├─ chunk_count: 分块数量
-  └─ file_type: "manual" | "json" | "csv"
+KnowledgeDoc (独立，不关联用户 — 规章是公共知识)
+  ├─ title / content / chunk_count
+  ├─ file_type:  manual | json | pdf | docx | md | txt
+  ├─ doc_type:   regulation | program | notice | other   # 检索过滤维度
+  ├─ grade_years: "all" | "2023" | "2023,2024"           # 适用年级
+  ├─ status:     pending | indexing | ready | failed     # 异步索引状态
+  ├─ error_msg / indexed_at / source_meta(JSON: 文件名、页码等)
 ```
 
 ### RAG 状态图流程
 
 ```
-analyze → retrieve → grade ─┬─ 有文档 → generate → check → format
-                             └─ 无文档+重试<2 → rewrite → retrieve
+evidence_graph（ainvoke，只做决策与检索，很快）
+analyze → route ─┬─ chat   → 结束（直接聊聊）
+                 └─ search → retrieve → grade ─┬─ 有文档 → 结束（带证据）
+                                                └─ 无文档且重试<2 → rewrite → retrieve
+
+run_rag（流式，API 层消费）
+  有无证据 ─┬─ 无 → 拒答话术（带教务处联系方式）
+            └─ 有 → 透传 generator 的 token（真流式，增量扫 [n]）
+                     └─ 生成结束 → verify_citations
+                          ├─ 通过 → 下发 citation 事件
+                          └─ 不通过 → reset 事件 + 重生成一次(strict) → 仍不过则拒答
 ```
 
 ## 关键设计决策
 
 1. **环境变量 `.env` 在项目根目录**，backend 通过 `pydantic-settings` 读取
-2. **数据库自动适配**：`database.py` 根据 `DATABASE_URL` 前缀自动切换 PostgreSQL/SQLite 引擎
-3. **ChromaDB 本地持久化**：默认使用 `PersistentClient` 存到 `chroma_data/` 目录，不依赖 HTTP 服务
-4. **Embedding 无外部依赖**：默认使用 sklearn TF-IDF，无需联网下载模型
+2. **数据库自动适配**：`database.py` 根据 `DATABASE_URL` 前缀切换 PostgreSQL/SQLite 引擎
+3. **ChromaDB 本地持久化**：`PersistentClient` 存到 `chroma_data/`（或用 `CHROMA_PERSIST_PATH` 指定），不依赖 HTTP 服务
+4. **Embedding 无外部依赖**：默认 sklearn TF-IDF 字符 n-gram，断网也能跑；有 API Key 时优先远程
 5. **JWT 双令牌**：access_token 30min + refresh_token 7d，前端自动用 refresh 换新
-6. **SSE 非 WebSocket**：聊天流式返回用 Server-Sent Events，更简单的 HTTP 协议
-7. **管理员自动创建**：首次启动在 `lifespan` 中根据环境变量创建 admin 账号
+6. **SSE 非 WebSocket**：聊天流式返回用 Server-Sent Events，事件类型 `citation / token / reset / notice / done`
+7. **角色以数据库为准**：token 里的 `role` 只用于前端隐藏入口，鉴权每次查库，改角色后无需重新登录
 8. **限流在 Nginx 层**：普通用户 20r/m，管理员 60r/m，后端无独立限流中间件
-9. **查询重写策略简单**：只是截断原问题取前半部分重新检索，可优化为语义改写
+9. **条款级切分**：先按 `第X条` 预切，超长条文再交 `RecursiveCharacterTextSplitter`，同一条的多个 chunk 共享 `clause_no`
+10. **引用必须可追**：答案里的 `[n]` 越界即判幻觉；有证据却无引用也判不合格；`citations` 只返回答案真正用到的文档
+11. **索引版本号**：`index_version` 存在 Chroma 集合 metadata，查询前按 TTL(5s) 比对后重建 BM25，解决多进程/重启后 BM25 为空
+12. **异步索引可降级**：Celery broker 不可用时自动退回同步，不因基础设施缺失导致上传失败
+13. **不引入 Alembic**：启动时 `_ADDED_COLUMNS` + `_ensure_schema()` 补列并回填旧数据（SQLite/PG 通用）
 
 ## 注意事项
 
 - `requirements.txt` 中的 `passlib[bcrypt]` 会被 `security.py` 直接 `import bcrypt` 使用
-- ChromaDB 的 `PersistentClient` 不支持并发写入，多进程需要加锁
+- **Chroma 的 collection 句柄会缓存 metadata**：别的进程 `modify` 后，旧句柄读到的仍是旧值，必须 `client.get_collection()` 重新取句柄才能看到版本号变化
+- ChromaDB 的 `PersistentClient` 不支持并发写入，多进程部署时 API 与 worker 需共享卷并注意写入时序
 - `reranker.py` 中 cross-encoder 加载被跳过（`_try_load_cross_encoder` 返回 None），避免下载大模型
+- 扫描件 PDF 无法解析（PyPDF2 只取文本层），需先转文本再上传
+- 旧库升级后，历史向量没有 `doc_type`，按类型过滤时走「缺失视为通用」的放宽逻辑；需严格过滤请点一次重建索引
+
+## 测试
+
+```bash
+cd backend && python -m pytest -q      # 312 项通过（273 个测试函数，参数化展开后 312 项）
+cd frontend && npx tsc --noEmit        # 类型检查
+```
+
+测试使用独立 SQLite 文件，可反复运行。覆盖：认证、会话归属、知识库接口、条款切分、引用校验、文档解析、Embedding、重排、意图路由、记忆、评估、RBAC、索引一致性、索引任务、老库迁移。
 
 ## 开发阶段规划
 
@@ -140,61 +155,72 @@ analyze → retrieve → grade ─┬─ 有文档 → generate → check → fo
 
 ### 第二阶段：增强 RAG 质量（已完成 ✅）
 
-> 目标：提升检索准确率和回答质量
-
 | 产出 | 状态 |
 |------|------|
-| LangGraph 状态图编排 (6节点流程) | ✅ |
+| LangGraph 状态图编排 | ✅ |
 | 混合检索 (ChromaDB 向量 + BM25 关键词 + RRF 融合) | ✅ |
 | 文档重排序 (启发式关键词重叠评分) | ✅ |
 | SSE 流式返回 | ✅ |
-| 引用来源标注 ([1] [2] 格式) | ✅ |
 | Embedding 三级降级 (API → TF-IDF → 哈希) | ✅ |
 
 ### 第三阶段：工程质量（已完成 ✅）
-
-> 目标：补齐文档、测试、异步任务
 
 | 产出 | 状态 |
 |------|------|
 | 技术方案文档 (`docs/architecture.md`) | ✅ |
 | API 接口文档 (`docs/api.md`) | ✅ |
-| 单元测试 (219 个用例, 11 个测试文件) | ✅ |
-| Celery 异步索引任务 (3 个任务, 含重试) | ✅ |
+| 单元测试（当前 312 项） | ✅ |
+| Celery 异步索引任务（含重试） | ✅ |
 | 会话直链功能 (`/chat/[id]` 支持 URL 分享) | ✅ |
 
 ### 第四阶段：文档解析（已完成 ✅）
 
-> 目标：支持 PDF/Word/Markdown/TXT 上传自动解析
-
 | 产出 | 状态 |
 |------|------|
-| PDF 文本解析 (PyPDF2) | ✅ |
-| Word (.docx) 文本解析 (python-docx) | ✅ |
-| Markdown 解析 (正则剥离语法) | ✅ |
-| TXT 解析 (编码检测链 UTF-8→GBK→...) | ✅ |
-| 文本清洗 (去控制字符、合并断行、压缩空行) | ✅ |
+| PDF 文本解析 (PyPDF2) / Word (python-docx) | ✅ |
+| Markdown 解析 / TXT 编码检测链 | ✅ |
+| 文本清洗（控制字符、断行合并、空行压缩） | ✅ |
 | 文件上传 API (`POST /admin/knowledge/upload`) | ✅ |
-| 前端拖拽上传组件 (支持 PDF/Word/MD/TXT) | ✅ |
+| 前端拖拽上传组件 | ✅ |
 
 ### 第五阶段：Agent 升级（已完成 ✅）
-
-> 目标：让 AI 自主判断是否需要检索
 
 | 产出 | 状态 |
 |------|------|
 | 问题路由器 (规则引擎 + LLM 双层决策) | ✅ |
-| Agent 路由节点 (闲聊→direct_chat / 检索→RAG管线) | ✅ |
-| 多轮对话 Memory (Token感知窗口 + 摘要压缩) | ✅ |
-| 修复 chat_history 丢失 bug (generate_with_citations) | ✅ |
+| 路由节点 (闲聊→direct_chat / 检索→RAG 管线) | ✅ |
+| 多轮对话 Memory (Token 感知窗口 + 摘要压缩) | ✅ |
 
 ### 第六阶段：生产就绪（已完成 ✅）
 
-> 目标：评估体系、生产部署文档
+| 产出 | 状态 |
+|------|------|
+| RAG 评估体系（检索 6 指标 + 回答 5 指标 + 标注集） | ✅ |
+| 生产部署文档 + 安全检查清单 + 备份策略 | ✅ |
+| 架构设计文档 + API 接口文档 | ✅ |
+
+### 第七阶段：教务化改造（已完成 ✅）
+
+> 目标：从「商品问答 Demo」变成「可追责的教务问答」
 
 | 产出 | 状态 |
 |------|------|
-| RAG 评估体系 (检索6指标 + 回答5指标 + 10条标注查询) | ✅ |
-| 生产部署文档 + 安全检查清单 + 备份策略 + 性能调优 | ✅ |
-| 架构设计文档 (6 个关键决策 + trade-off 分析) | ✅ |
-| API 接口文档 (9 个接口 + 请求/响应示例) | ✅ |
+| 条款级切分 + 条款/页码元数据 | ✅ |
+| 真实引用校验 + 校验失败重生成 + 拒答 | ✅ |
+| 真 token 流式（首字延迟不再等于整段生成） | ✅ |
+| 元数据过滤端到端（`doc_type` / `grade`） | ✅ |
+| 三角色 RBAC + 用户角色管理接口 | ✅ |
+| 会话归属校验（写入侧越权） | ✅ |
+| Celery 异步索引 + 状态机 + 失败降级 | ✅ |
+| BM25 跨进程一致性（Chroma metadata 版本号） | ✅ |
+| 老库启动自动补列 | ✅ |
+| 前端：依据列表渲染、reset/notice 事件、角色入口 | ✅ |
+
+### 下一步（未做）
+
+| 事项 | 说明 |
+|------|------|
+| Redis 答案缓存 | `core/redis_client.py` 已存在但未接线，需真实流量验证收益 |
+| `data_query` 意图 | 「我还差几个学分」类问题纯 RAG 答不了，需身份绑定 + 结构化查询 |
+| 扫描件 OCR | 当前只支持文本型 PDF，未引入视觉模型（有意控制依赖） |
+| 拒答阈值标定 | `grade_documents` 阈值需用标注集扫 0.2–0.5，取代硬编码 0.1 |
