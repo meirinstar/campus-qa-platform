@@ -22,10 +22,10 @@ class TestSplitTextWithMetadata:
         # LangChain TextSplitter 对空文本的处理
         assert len(chunks) <= 1
 
-    def test_multiple_chunks(self, sample_product_text_long):
+    def test_multiple_chunks(self, sample_regulation_text_long):
         """长文本被正确分块"""
         chunks, metas = split_text_with_metadata(
-            sample_product_text_long, doc_id="d1", title="旗舰笔记本"
+            sample_regulation_text_long, doc_id="d1", title="本科生学籍管理规定"
         )
         assert len(chunks) >= 2
         # 验证所有块的字符数在合理范围内
@@ -36,12 +36,12 @@ class TestSplitTextWithMetadata:
 
     def test_metadata_includes_title(self):
         """每个块的 metadata 包含文档标题"""
-        text = "iPhone 16 Pro Max 深空黑色，价格 ¥9,999。A18 Pro 芯片。"
+        text = "第十二条 学生申请重修，应在下一学期开学两周内提出。"
         chunks, metas = split_text_with_metadata(
-            text, doc_id="abc-123", title="iPhone 16 Pro Max"
+            text, doc_id="abc-123", title="本科生学籍管理规定"
         )
         for meta in metas:
-            assert meta["title"] == "iPhone 16 Pro Max"
+            assert meta["title"] == "本科生学籍管理规定"
             assert meta["doc_id"] == "abc-123"
 
     def test_metadata_includes_chunk_index(self):
@@ -58,16 +58,16 @@ class TestSplitTextWithMetadata:
         """source_metadata 中的信息被保留到每个块"""
         text = "测试内容。" * 20
         source_meta = {
-            "source": "产品手册.pdf",
+            "source": "本科生学籍管理规定.pdf",
             "format": "pdf",
             "total_pages": 10,
         }
         chunks, metas = split_text_with_metadata(
-            text, doc_id="d1", title="产品手册",
+            text, doc_id="d1", title="教务规章",
             source_metadata=source_meta,
         )
         for meta in metas:
-            assert meta["source"] == "产品手册.pdf"
+            assert meta["source"] == "本科生学籍管理规定.pdf"
             assert meta["format"] == "pdf"
             assert meta["total_pages"] == 10
 
@@ -83,14 +83,14 @@ class TestSplitTextWithMetadata:
         # 核心内容应完整保留
         assert "中文文本" in combined
 
-    def test_real_product_text(self, sample_product_text):
-        """真实商品文本"""
+    def test_real_regulation_text(self, sample_regulation_text):
+        """真实规章文本"""
         chunks, metas = split_text_with_metadata(
-            sample_product_text, doc_id="d1", title="测试手机"
+            sample_regulation_text, doc_id="d1", title="本科生学籍管理规定"
         )
         assert len(chunks) >= 1
-        assert "TestBrand" in chunks[0]
-        assert "¥5,999" in chunks[0]
+        assert "第一条" in chunks[0]
+        assert "160" in chunks[0]
 
     def test_langchain_chinese_sentence_boundary(self):
         """中文句号优先作为分隔符（语义完整性）"""

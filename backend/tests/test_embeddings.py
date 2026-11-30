@@ -16,7 +16,7 @@ class TestEmbeddingService:
 
     def test_embed_single_text(self, service):
         """单文本向量化返回正确维度"""
-        result = service.embed_texts(["测试商品文本"])
+        result = service.embed_texts(["测试规章文本"])
         assert len(result) == 1
         assert len(result[0]) == 1024  # TF-IDF 固定 1024 维
         # 所有值应为浮点数
@@ -24,7 +24,7 @@ class TestEmbeddingService:
 
     def test_embed_multiple_texts(self, service):
         """批量文本向量化"""
-        texts = ["商品A描述", "商品B描述", "商品C描述"]
+        texts = ["规章A描述", "规章B描述", "规章C描述"]
         result = service.embed_texts(texts)
         assert len(result) == 3
         for vec in result:
@@ -37,7 +37,7 @@ class TestEmbeddingService:
 
     def test_embed_query(self, service):
         """embed_query 返回正确维度的单个向量"""
-        vec = service.embed_query("iPhone 16 价格")
+        vec = service.embed_query("重修怎么报名")
         assert len(vec) == 1024
         assert isinstance(vec, list)
         assert all(isinstance(v, float) for v in vec)
@@ -54,21 +54,21 @@ class TestEmbeddingService:
 
     def test_different_texts_different_vectors(self, service):
         """不同文本产生不同向量"""
-        vec1 = service.embed_query("iPhone 手机")
-        vec2 = service.embed_query("笔记本电脑 联想")
+        vec1 = service.embed_query("学籍 管理")
+        vec2 = service.embed_query("选课 系统")
         # 两个向量不应该完全相同
         assert vec1 != vec2
 
     def test_same_text_same_vector(self, service):
         """相同文本产生相同向量（TF-IDF 是确定性的）"""
-        text = "华为 Mate 70 Pro 手机"
+        text = "本科生学籍管理规定 教务"
         vec1 = service.embed_query(text)
         vec2 = service.embed_query(text)
         assert vec1 == vec2
 
     def test_long_text_truncation_handled(self, service):
         """长文本不会出错（API 模式会截断，TF-IDF 也能处理）"""
-        long_text = "这是一个很长的商品描述，" * 200  # ~2000 字符
+        long_text = "这是一条很长的规章条款描述，" * 200  # ~2000 字符
         vec = service.embed_query(long_text)
         assert len(vec) == 1024
 
@@ -81,13 +81,13 @@ class TestEmbeddingService:
     def test_tfidf_vectors_with_chinese(self, service):
         """中文文本向量化"""
         texts = [
-            "iPhone 16 Pro Max 256GB 深空黑色 价格 ¥9,999",
-            "华为 Mate 70 Pro 512GB 雅丹黑 卫星通信",
-            "小米 15 Ultra 1TB 白色 徕卡影像",
+            "本科生学籍管理规定 第十二条 重修申请",
+            "研究生培养方案 课程设置与学分要求",
+            "考试管理规定 考场纪律与违纪处理",
         ]
         result = service.embed_texts(texts)
         assert len(result) == 3
-        # 不同商品描述应有不同的向量表示
+        # 不同规章文本应有不同的向量表示
         assert result[0] != result[1]
         assert result[1] != result[2]
 

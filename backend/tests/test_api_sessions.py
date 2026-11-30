@@ -22,11 +22,11 @@ class TestCreateSession:
         """创建带自定义标题的会话"""
         resp = await client.post(
             "/api/v1/sessions",
-            json={"title": "iPhone 咨询"},
+            json={"title": "重修咨询"},
             headers=auth_headers,
         )
         assert resp.status_code == 201
-        assert resp.json()["title"] == "iPhone 咨询"
+        assert resp.json()["title"] == "重修咨询"
 
     async def test_create_without_auth(self, client):
         """未登录创建会话返回 401"""

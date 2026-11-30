@@ -15,14 +15,14 @@ class TestKnowledgeCRUD:
         resp = await client.post(
             "/api/v1/admin/knowledge",
             json={
-                "title": "测试商品",
-                "content": "商品名称：测试商品 | 价格：¥100 | 品牌：Test",
+                "title": "测试规章",
+                "content": "第一条 测试条款 | 适用范围：测试 | 类别：规章",
             },
             headers=admin_headers,
         )
         assert resp.status_code == 201
         data = resp.json()
-        assert data["title"] == "测试商品"
+        assert data["title"] == "测试规章"
         assert "id" in data
         assert data["chunk_count"] >= 1  # 自动分块
         assert data["file_type"] == "manual"
@@ -32,8 +32,8 @@ class TestKnowledgeCRUD:
         resp = await client.post(
             "/api/v1/admin/knowledge",
             json={
-                "title": "需索引的商品",
-                "content": "品牌：TestBrand | 品类：手机 | 价格：¥5,999 | 芯片：A18 Pro | 屏幕：6.7英寸 OLED",
+                "title": "需索引的规章",
+                "content": "必修课不及格可补考一次，重修应在下一学期开学两周内申请。",
             },
             headers=admin_headers,
         )
@@ -62,23 +62,23 @@ class TestKnowledgeCRUD:
     async def test_list_docs(self, client, admin_headers):
         """列出所有知识库文档"""
         await client.post("/api/v1/admin/knowledge", json={
-            "title": "商品A", "content": "内容A",
+            "title": "规章A", "content": "内容A",
         }, headers=admin_headers)
         await client.post("/api/v1/admin/knowledge", json={
-            "title": "商品B", "content": "内容B",
+            "title": "规章B", "content": "内容B",
         }, headers=admin_headers)
 
         resp = await client.get("/api/v1/admin/knowledge", headers=admin_headers)
         assert resp.status_code == 200
         docs = resp.json()
         assert len(docs) == 2
-        assert docs[0]["title"] in ("商品A", "商品B")
+        assert docs[0]["title"] in ("规章A", "规章B")
 
     async def test_list_content_preview_truncated(self, client, admin_headers):
         """列表返回内容预览（200字符截断）"""
         long_content = "非常详细的内容。" * 50  # ~500 字符
         await client.post("/api/v1/admin/knowledge", json={
-            "title": "长内容商品",
+            "title": "长内容规章",
             "content": long_content,
         }, headers=admin_headers)
 
@@ -89,7 +89,7 @@ class TestKnowledgeCRUD:
     async def test_get_doc_detail(self, client, admin_headers):
         """获取单个文档详情（返回完整内容）"""
         create_resp = await client.post("/api/v1/admin/knowledge", json={
-            "title": "详情商品", "content": "完整内容",
+            "title": "详情规章", "content": "完整内容",
         }, headers=admin_headers)
         doc_id = create_resp.json()["id"]
 
@@ -106,21 +106,21 @@ class TestKnowledgeCRUD:
     async def test_search_docs(self, client, admin_headers):
         """按标题搜索（模糊匹配）"""
         await client.post("/api/v1/admin/knowledge", json={
-            "title": "iPhone 16 Pro", "content": "苹果手机",
+            "title": "本科生学籍管理规定", "content": "学籍管理相关条款",
         }, headers=admin_headers)
         await client.post("/api/v1/admin/knowledge", json={
-            "title": "华为 Mate 70", "content": "华为手机",
+            "title": "研究生培养方案", "content": "培养方案相关条款",
         }, headers=admin_headers)
 
-        resp = await client.get("/api/v1/admin/knowledge/search?q=iPhone", headers=admin_headers)
+        resp = await client.get("/api/v1/admin/knowledge/search?q=学籍", headers=admin_headers)
         assert resp.status_code == 200
         results = resp.json()
         assert len(results) == 1
-        assert results[0]["title"] == "iPhone 16 Pro"
+        assert results[0]["title"] == "本科生学籍管理规定"
 
     async def test_search_no_match(self, client, admin_headers):
         """搜索无结果返回空"""
-        resp = await client.get("/api/v1/admin/knowledge/search?q=不存在的商品xyz", headers=admin_headers)
+        resp = await client.get("/api/v1/admin/knowledge/search?q=不存在的规章xyz", headers=admin_headers)
         assert resp.status_code == 200
         assert resp.json() == []
 
@@ -238,8 +238,8 @@ class TestKnowledgeImport:
         """导入 JSON 数据"""
         import json
         data = [
-            {"title": "导入商品1", "content": "品牌：A | 价格：¥100"},
-            {"title": "导入商品2", "content": "品牌：B | 价格：¥200"},
+            {"title": "导入规章1", "content": "第一条 注册条款"},
+            {"title": "导入规章2", "content": "第二条 考核条款"},
         ]
         file_content = json.dumps(data, ensure_ascii=False).encode('utf-8')
         resp = await client.post(

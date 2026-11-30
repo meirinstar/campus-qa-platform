@@ -139,8 +139,8 @@ def evaluate_retrieval(
 
     # 判断每个检索到的文档是否相关（内容中包含相关标题的任意关键词）
     def is_relevant(doc_content: str) -> bool:
-        # 文档内容同样去除空格，避免关键词（如 "iPhone16Pro"）与
-        # 含空格内容（"iPhone 16 Pro"）匹配失败的问题
+        # 文档内容同样去除空格，避免关键词（如 "2023级"）与
+        # 含空格内容（"2023 级"）匹配失败的问题
         normalized_content = doc_content.replace(" ", "")
         for title in relevant_titles:
             # 提取标题中的关键词（2字及以上）

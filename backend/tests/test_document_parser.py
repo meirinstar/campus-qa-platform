@@ -71,10 +71,10 @@ class TestCleanText:
 
     def test_preserves_content(self):
         """清洗后应保留有效内容"""
-        text = "iPhone 16 Pro Max，价格 ¥9,999。售后：1年保修。"
+        text = "第十二条 学生申请重修，应在下一学期开学两周内提出。"
         result = clean_text(text)
-        assert 'iPhone' in result
-        assert '¥9,999' in result
+        assert '第十二条' in result
+        assert '重修' in result
 
 
 # ============================================================
