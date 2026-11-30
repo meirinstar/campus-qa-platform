@@ -1,4 +1,4 @@
-# API 接口文档 — RAG Ecommerce
+# API 接口文档 — 智能校园教务问答平台
 
 > Base URL: `http://localhost:8000/api/v1`
 > 认证方式: `Authorization: Bearer <access_token>`
@@ -40,6 +40,8 @@
 {
   "id": "uuid",
   "username": "zhangsan",
+  "role": "student",          // 注册默认 student
+  "role_label": "学生",
   "is_admin": false
 }
 
@@ -108,6 +110,26 @@ POST /auth/refresh?refresh_token=eyJ...
 
 ---
 
+### GET `/auth/me` — 当前用户
+
+- **认证**：需要（Bearer Token）
+- **用途**：前端刷新页面时恢复登录态与角色入口（是否显示资料管理 / 用户管理）
+
+```json
+// Response 200
+{
+  "id": "uuid",
+  "username": "admin",
+  "role": "admin",
+  "role_label": "管理员",
+  "is_admin": true
+}
+```
+
+> `role` 取自数据库，不是 token 里的快照。管理员改了某人角色后，对方下一次请求即生效，无需重新登录。
+
+---
+
 ## 会话模块 `/sessions`
 
 ### POST `/sessions` — 创建新会话
@@ -141,7 +163,7 @@ POST /auth/refresh?refresh_token=eyJ...
 [
   {
     "id": "uuid",
-    "title": "iPhone 16 咨询",
+    "title": "重修报名咨询",
     "created_at": "...",
     "updated_at": "...",
     "message_count": 6
@@ -162,19 +184,23 @@ POST /auth/refresh?refresh_token=eyJ...
   {
     "id": "msg-uuid",
     "role": "user",           // "user" | "assistant"
-    "content": "iPhone 16 多少钱？",
-    "citations": [],           // assistant 消息含引用
+    "content": "重修怎么报名？",
+    "citations": [],           // 只有 assistant 消息含引用
     "created_at": "..."
   },
   {
     "id": "msg-uuid",
     "role": "assistant",
-    "content": "iPhone 16 Pro Max 的价格是 ¥9,999...",
+    "content": "必修课不及格的，可在下一学期开学两周内申请重修[1]。",
     "citations": [
       {
+        "index": 1,
         "doc_id": "uuid",
-        "chunk_id": "uuid_chunk_0",
-        "snippet": "iPhone 16 Pro Max...¥9,999...",
+        "chunk_id": "uuid_chunk_3",
+        "title": "本科生学籍管理规定",
+        "clause_no": "第十二条",
+        "page": 3,
+        "snippet": "第十二条 学生必修课程考核不及格的，可于下一学期开学两周内申请重修……",
         "score": 0.92
       }
     ],
@@ -182,6 +208,8 @@ POST /auth/refresh?refresh_token=eyJ...
   }
 ]
 ```
+
+> `citations` 只包含答案**真正引用过**的来源（按 `[n]` 逐个校验），不是检索结果的全量列表。`clause_no` / `page` 缺失时为 `""` / `null`。
 
 ---
 
@@ -192,10 +220,10 @@ POST /auth/refresh?refresh_token=eyJ...
 
 ```json
 // Request
-{ "title": "iPhone 16 咨询" }
+{ "title": "重修报名咨询" }
 
 // Response 200
-{ "message": "重命名成功", "title": "iPhone 16 咨询" }
+{ "message": "重命名成功", "title": "重修报名咨询" }
 ```
 
 ---
@@ -222,22 +250,49 @@ POST /auth/refresh?refresh_token=eyJ...
 
 ```json
 // Request
-{ "question": "iPhone 16 和华为 Mate 70 哪个好？" }  // 1-2000 字符
+{
+  "question": "重修怎么报名？",                       // 1-2000 字符
+  "doc_type": "regulation",                          // 可选：限定资料类型
+  "grade": "2023"                                    // 可选：按年级过滤适用资料
+}
+```
 
-// Response (SSE 事件流, Content-Type: text/event-stream)
+**SSE 事件类型**（`Content-Type: text/event-stream`）：
 
-// 事件1: 引用来源（最先返回）
-data: {"type":"citation","data":[{"doc_id":"...","chunk_id":"...","snippet":"...","score":0.9}]}
+| 事件 | 载荷 | 前端处理 |
+|---|---|---|
+| `token` | `{"type":"token","content":"重"}` | 追加到当前气泡 |
+| `citation` | `{"type":"citation","data":[...]}` | 渲染「依据」列表，字段同消息里的 `citations` |
+| `reset` | `{"type":"reset"}` | **清空当前气泡**（引用校验不通过时下发） |
+| `notice` | `{"type":"notice","level":"info","message":"..."}` | 显示提示，不替换正文；`level` 取值 `info` / `warning` / `error` |
+| `done` | `{"type":"done"}` | 结束流，落库并刷新会话列表 |
 
-// 事件2-N: 答案文本（逐字符流式）
-data: {"type":"token","content":"根"}
-data: {"type":"token","content":"据"}
-data: {"type":"token","content":"知"}
+```
+// 正常：先流式正文，整段复核通过后补发引用
+data: {"type":"token","content":"必修课不及格"}
+data: {"type":"token","content":"的，可在下一学期"}
 ...
+data: {"type":"citation","data":[{"index":1,"title":"本科生学籍管理规定","clause_no":"第十二条","page":3,...}]}
+data: {"type":"done"}
 
-// 最后: 完成标记
+// 流中检测到越界编号（如只检索到 2 条却写了 [3]）：立即中止，改为拒答
+data: {"type":"token","content":"根据某规定[3]..."}
+data: {"type":"reset"}
+data: {"type":"notice","level":"warning","message":"检测到无效引用编号 [3]，已中止并改为人工口径"}
+data: {"type":"token","content":"抱歉，这条回答我没能核对到对应的条款出处…建议联系教务处确认。"}
+data: {"type":"done"}
+
+// 有内容但没标来源：保留正文，只做软提示
+data: {"type":"token","content":"..."}
+data: {"type":"notice","level":"info","message":"本条回答未标注条款出处，建议以教务处正式文件为准。"}
+
+// 知识库未命中：不编造，直接给拒答话术和联系方式
+data: {"type":"notice","level":"info","message":"知识库未命中相关条款"}
+data: {"type":"token","content":"这个问题我在现有教务资料里没有找到明确规定，不敢凭印象回答…"}
 data: {"type":"done"}
 ```
+
+> **引用不是最先返回的**：正文走真流式（首字延迟约 1-1.5s），`citation` 在生成结束、`[n]` 逐个复核通过后才下发。一旦发现越界编号立刻发 `reset`，前端丢弃已渲染内容，避免错误答案停留在界面上 —— 教务场景里「说了但没依据」比「说不知道」更危险。
 
 **前端用法：**
 ```typescript
@@ -263,11 +318,12 @@ const decoder = new TextDecoder()
 
 ## 知识库管理 `/admin/knowledge`
 
-> 以下接口全部需要管理员权限（`is_admin: true`）
+> 以下接口需要 `admin` 或 `teacher` 角色（`get_staff_user`）。学生访问返回 403。
+> 「用户与角色管理」`/admin/users` 仅 `admin` 可访问。
 
 ### GET `/admin/knowledge` — 知识库列表
 
-- **认证**：需要（管理员）
+- **认证**：需要（管理员/教务人员）
 - **用途**：管理后台展示所有已入库文档
 
 ```json
@@ -275,11 +331,15 @@ const decoder = new TextDecoder()
 [
   {
     "id": "uuid",
-    "title": "iPhone 16 Pro Max 256GB 深空黑色",
-    "content_preview": "商品名称：iPhone 16 Pro Max...",  // 前 200 字符
-    "chunk_count": 1,
-    "file_type": "manual",
-    "created_at": "2026-08-07T..."
+    "title": "本科生学籍管理规定",
+    "content_preview": "第一条 为规范学生学籍管理……",   // 前 200 字符
+    "chunk_count": 18,
+    "file_type": "pdf",
+    "doc_type": "regulation",        // regulation | program | notice | faq
+    "grade_years": "all",            // all 或 "2023,2024"
+    "status": "ready",               // pending | indexing | ready | failed
+    "error_msg": null,               // 索引失败时的原因
+    "created_at": "2026-11-30T..."
   }
 ]
 ```
@@ -288,7 +348,7 @@ const decoder = new TextDecoder()
 
 ### GET `/admin/knowledge/{doc_id}` — 文档详情
 
-- **认证**：需要（管理员）
+- **认证**：需要（管理员/教务人员）
 - **注意**：`content_preview` 字段返回**完整**内容，不是截断
 
 ---
@@ -315,24 +375,26 @@ const decoder = new TextDecoder()
 
 ### PUT `/admin/knowledge/{doc_id}` — 修改文档
 
-- **认证**：需要（管理员）
+- **认证**：需要（管理员/教务人员）
 - **用途**：修改已有文档内容 → 自动重建向量索引
 
 ```json
 // Request
 {
-  "title": "iPhone 16 Pro Max 256GB 深空黑色",
-  "content": "更新后的商品描述..."
+  "title": "本科生学籍管理规定",
+  "content": "第五条 学生应在每学期开学两周内完成注册……",
+  "doc_type": "regulation",     // 可选，不传则保持原值
+  "grade_years": "all"          // 可选，不传则保持原值
 }
 
-// Response 200 — 返回更新后的文档（含最新 chunk_count）
+// Response 200 — 返回更新后的文档（含最新 chunk_count，索引同步重建）
 ```
 
 ---
 
 ### DELETE `/admin/knowledge/{doc_id}` — 删除文档
 
-- **认证**：需要（管理员）
+- **认证**：需要（管理员/教务人员）
 - **用途**：删除 PostgreSQL 记录 + 清理 ChromaDB 向量
 
 ```json
@@ -344,27 +406,29 @@ const decoder = new TextDecoder()
 
 ### POST `/admin/knowledge/import` — 批量导入
 
-- **认证**：需要（管理员）
+- **认证**：需要（管理员/教务人员）
 - **Content-Type**：`multipart/form-data`
-- **用途**：上传 JSON 文件批量导入商品数据
+- **用途**：上传 JSON 文件批量导入规章资料
 
 ```bash
 curl -X POST http://localhost:8000/api/v1/admin/knowledge/import \
   -H "Authorization: Bearer $TOKEN" \
-  -F "file=@data/sample_products.json"
+  -F "file=@data/sample_regulations.json"
 ```
 
 ```json
 // Response 200
-{ "message": "成功导入 14 条文档" }
+{ "message": "成功导入 3 条文档" }
 ```
 
 **JSON 文件格式：**
 ```json
 [
   {
-    "title": "商品名称",
-    "content": "商品描述文本..."
+    "title": "本科生学籍管理规定",
+    "content": "第一条 …… 第二条 ……",
+    "doc_type": "regulation",      // 可选，默认 regulation
+    "grade_years": "all"           // 可选，默认 all
   }
 ]
 ```
@@ -373,7 +437,7 @@ curl -X POST http://localhost:8000/api/v1/admin/knowledge/import \
 
 ### POST `/admin/knowledge/upload` — 上传文档自动解析
 
-- **认证**：需要（管理员）
+- **认证**：需要（管理员/教务人员）
 - **Content-Type**：`multipart/form-data`
 - **用途**：上传 PDF / Word (.docx) / Markdown / TXT 文件，自动解析 → 清洗 → 分块 → 向量化入库
 - **限制**：文件大小最大 10MB
@@ -381,29 +445,36 @@ curl -X POST http://localhost:8000/api/v1/admin/knowledge/import \
 ```bash
 curl -X POST http://localhost:8000/api/v1/admin/knowledge/upload \
   -H "Authorization: Bearer $TOKEN" \
-  -F "file=@商品说明书.pdf"
+  -F "file=@本科生学籍管理规定.pdf" \
+  -F "doc_type=program" \
+  -F "grade_years=2023"
 ```
 
 ```json
 // Response 200
 {
-  "message": "上传成功",
+  "message": "上传成功",          // 异步索引开启时为「上传成功，索引中」
   "doc": {
     "id": "uuid",
-    "title": "商品说明书",
-    "chunk_count": 5,
+    "title": "本科生学籍管理规定",
+    "chunk_count": 18,
     "file_type": "pdf",
-    "metadata": { "source": "商品说明书.pdf", "format": "pdf", "pages": 3 },
-    "content_preview": "商品名称：..."
+    "doc_type": "program",
+    "grade_years": "2023",
+    "status": "ready",
+    "metadata": { "source": "本科生学籍管理规定.pdf", "format": "pdf", "total_pages": 12 },
+    "content_preview": "第一条 为规范学生学籍管理……"
   }
 }
 ```
+
+> `doc_type` / `grade_years` 为表单字段，不传时默认 `regulation` / `all`。异步索引开启时 `status` 为 `pending`，前端可轮询列表或调用重建索引确认结果。
 
 ---
 
 ### GET `/admin/knowledge/formats` — 查询支持的文件格式
 
-- **认证**：需要（管理员）
+- **认证**：需要（管理员/教务人员）
 - **用途**：前端动态展示可上传的文件类型
 
 ```json
@@ -422,7 +493,7 @@ curl -X POST http://localhost:8000/api/v1/admin/knowledge/upload \
 
 ### GET `/admin/knowledge/search?q=keyword` — 搜索
 
-- **认证**：需要（管理员）
+- **认证**：需要（管理员/教务人员）
 - **用途**：按标题模糊搜索（`ILIKE %keyword%`）
 
 ---
@@ -437,7 +508,7 @@ curl -X POST http://localhost:8000/api/v1/admin/knowledge/upload \
 ```json
 {
   "status": "ok",
-  "app": "RAG E-commerce Q&A"
+  "app": "智能校园教务问答平台"
 }
 ```
 
@@ -458,8 +529,8 @@ curl -X POST http://localhost:8000/api/v1/admin/knowledge/upload \
 | 200/201 | 成功 | — |
 | 400 | 请求参数错误 | 字段校验失败、原密码错误 |
 | 401 | 未登录/Token 过期 | 无 Authorization header、Token 解码失败 |
-| 403 | 无权限 | 非管理员访问 `/admin/*` |
-| 404 | 资源不存在 | 文档、会话、消息不存在 |
+| 403 | 无权限 | 学生访问 `/admin/*`，或非 admin 访问 `/admin/users` |
+| 404 | 资源不存在 | 文档/会话/消息不存在；会话不属于当前用户（统一返回 404，避免会话枚举） |
 | 409 | 冲突 | 用户名已存在 |
 | 500 | 服务器错误 | 未捕获异常 → 全局异常处理器 |
 
