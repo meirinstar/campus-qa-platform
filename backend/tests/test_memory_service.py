@@ -28,7 +28,7 @@ class TestEstimateTokens:
 
     def test_mixed_text(self):
         """中英混合"""
-        tokens = estimate_tokens("iPhone 16 手机 价格")
+        tokens = estimate_tokens("重修 课程 学分")
         assert tokens > 0
 
     def test_short_text_at_least_one(self):
@@ -59,8 +59,8 @@ class TestConversationMemory:
         return [
             {"role": "user", "content": "你好"},
             {"role": "assistant", "content": "你好！有什么可以帮你的？"},
-            {"role": "user", "content": "iPhone 16 多少钱？"},
-            {"role": "assistant", "content": "iPhone 16 Pro Max 价格是 ¥9,999。"},
+            {"role": "user", "content": "重修怎么报名？"},
+            {"role": "assistant", "content": "在教务系统提交重修申请。"},
         ]
 
     @pytest.fixture
@@ -149,20 +149,20 @@ class TestConversationMemory:
         )
 
         history = [
-            {"role": "user", "content": "iPhone 16 多少钱"},
-            {"role": "assistant", "content": "¥9,999 元"},
-            {"role": "user", "content": "有什么颜色"},
-            {"role": "assistant", "content": "深空黑色和白色"},
+            {"role": "user", "content": "重修《数据结构》怎么报名"},
+            {"role": "assistant", "content": "在教务系统提交重修申请"},
+            {"role": "user", "content": "什么时候开课"},
+            {"role": "assistant", "content": "一般随低年级班级开课"},
         ] * 5  # 20 条消息，超出 100 token 预算
 
-        result = memory.build_context(history, "它的屏幕多大")
+        result = memory.build_context(history, "重修要交学费吗")
 
         # 应该有摘要消息（system role）
         has_summary = any(m["role"] == "system" for m in result)
         assert has_summary
 
-    def test_summary_mentions_products(self):
-        """摘要应提到对话中涉及的商品"""
+    def test_summary_mentions_entities(self):
+        """摘要应保留课程、专业、年级等教务实体"""
         memory = ConversationMemory(
             max_tokens=80,
             min_recent_rounds=1,
@@ -170,20 +170,20 @@ class TestConversationMemory:
         )
 
         history = [
-            {"role": "user", "content": "iPhone 16 Pro Max 配置如何"},
-            {"role": "assistant", "content": "A18 Pro 芯片，4800万像素"},
-            {"role": "user", "content": "华为 Mate 70 呢"},
-            {"role": "assistant", "content": "麒麟9100 芯片，卫星通信"},
-            {"role": "user", "content": "它们的价格分别是多少"},
-            {"role": "assistant", "content": "iPhone ¥9,999，华为 ¥7,999"},
+            {"role": "user", "content": "《高等数学》补考没过怎么办"},
+            {"role": "assistant", "content": "需重修该课程"},
+            {"role": "user", "content": "计算机科学与技术专业要修多少学分"},
+            {"role": "assistant", "content": "总学分不低于 160 学分"},
+            {"role": "user", "content": "2023 级培养方案在哪看"},
+            {"role": "assistant", "content": "教务处网站培养方案栏目"},
         ] * 3
 
-        result = memory.build_context(history, "哪个更值得买")
+        result = memory.build_context(history, "补考没过还能毕业吗")
         system_msgs = [m for m in result if m["role"] == "system"]
         if system_msgs:
             summary = system_msgs[0]["content"]
-            # 摘要应提到商品名
-            assert "iPhone" in summary or "华为" in summary
+            # 摘要应保留课程名或专业名
+            assert "高等数学" in summary or "计算机科学与技术" in summary
 
     def test_no_summary_when_nothing_dropped(self, memory, short_history):
         """没有丢弃消息时不生成摘要"""
@@ -201,13 +201,13 @@ class TestConversationMemory:
     def test_summarize_dropped_with_questions(self, memory):
         """有用户问题时生成摘要"""
         dropped = [
-            {"role": "user", "content": "iPhone 16 多少钱"},
-            {"role": "assistant", "content": "¥9,999"},
-            {"role": "user", "content": "屏幕是多大的"},
+            {"role": "user", "content": "重修《数据结构》怎么报名"},
+            {"role": "assistant", "content": "在教务系统提交重修申请"},
+            {"role": "user", "content": "重修要交学费吗"},
         ]
         summary = memory._summarize_dropped(dropped)
         assert summary is not None
-        assert "iPhone" in summary
+        assert "重修" in summary
 
     # ── 边界情况 ──
 

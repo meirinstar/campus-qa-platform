@@ -145,40 +145,40 @@ class TestKnowledgeUpload:
 
     async def test_upload_txt(self, client, admin_headers):
         """上传 TXT 文件自动解析入库"""
-        content = "品牌：TestBrand | 品类：手机 | 价格：¥5,999 | 芯片：A18 Pro"
+        content = "第一条 学生应在每学期开学两周内完成注册。\n第二条 未注册者不得参加课程考核。"
         resp = await client.post(
             "/api/v1/admin/knowledge/upload",
-            files={"file": ("test_product.txt", io.BytesIO(content.encode('utf-8')), "text/plain")},
+            files={"file": ("学籍管理规定.txt", io.BytesIO(content.encode('utf-8')), "text/plain")},
             headers=admin_headers,
         )
         assert resp.status_code == 200
         data = resp.json()
         assert "上传成功" in data["message"]
-        assert data["doc"]["title"] == "test_product"
+        assert data["doc"]["title"] == "学籍管理规定"
         assert data["doc"]["chunk_count"] >= 1
 
     async def test_upload_markdown(self, client, admin_headers):
         """上传 Markdown 文件"""
-        content = """# 产品说明
+        content = """# 选课管理办法
 
-## 参数
+## 选课规则
 
-- 品牌：TestBrand
-- 价格：¥1,299
+- 每学期最多选修 30 学分
+- 重修课程不占选课学分
 """.encode("utf-8")
         resp = await client.post(
             "/api/v1/admin/knowledge/upload",
-            files={"file": ("产品说明.md", io.BytesIO(content), "text/markdown")},
+            files={"file": ("选课管理办法.md", io.BytesIO(content), "text/markdown")},
             headers=admin_headers,
         )
         assert resp.status_code == 200
         data = resp.json()
-        assert data["doc"]["title"] == "产品说明"
+        assert data["doc"]["title"] == "选课管理办法"
         # Markdown 标记应被清理
         doc_id = data["doc"]["id"]
         detail_resp = await client.get(f"/api/v1/admin/knowledge/{doc_id}", headers=admin_headers)
         full_content = detail_resp.json()["content_preview"]
-        assert "TestBrand" in full_content
+        assert "30 学分" in full_content
 
     async def test_upload_unsupported_format(self, client, admin_headers):
         """上传不支持格式返回 400"""
@@ -244,7 +244,7 @@ class TestKnowledgeImport:
         file_content = json.dumps(data, ensure_ascii=False).encode('utf-8')
         resp = await client.post(
             "/api/v1/admin/knowledge/import",
-            files={"file": ("products.json", io.BytesIO(file_content), "application/json")},
+            files={"file": ("regulations.json", io.BytesIO(file_content), "application/json")},
             headers=admin_headers,
         )
         assert resp.status_code == 200

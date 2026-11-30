@@ -1,6 +1,8 @@
-# 技术方案文档 — RAG Ecommerce 智能客服问答系统
+# 技术方案文档 — 智能校园教务问答平台
 
-> 版本 1.0 | 2026-08-07
+> 版本 2.0 | 2026-11-30
+
+一个面向高校教务的 RAG 问答系统。核心命题不是「把文档丢给大模型」，而是**让每个回答都能落到具体条款，答不出来时要敢拒答**。
 
 ---
 
@@ -8,346 +10,296 @@
 
 ### 1.1 业务场景
 
-电商平台有大量商品信息（手机、电脑、耳机、配件等），客服需要快速准确地回答用户关于商品参数、价格、售后政策的问题。传统方案面临三个痛点：
+教务处的规章文件（学籍管理规定、选课管理办法、培养方案、学位授予细则）动辄几十页，学生的问题却是口语化的：
 
-| 痛点 | 传统方案 | 本系统方案 |
-|------|---------|-----------|
-| 知识分散 | 客服记忆 / 手册查阅 | 统一知识库，一次录入永久可用 |
-| 回答不一致 | 不同客服给出不同答案 | LLM 基于同一知识源生成，回答标准化 |
-| 无法溯源 | 口头回答无记录 | 每条回答带引用编号，可追溯来源文档 |
+> 「我高数挂了，重修还要交钱吗？」「一学期最多能选多少学分？」「绩点 1.9 还能拿学位吗？」
+
+三个真实痛点：
+
+| 痛点 | 传统做法 | 本系统 |
+|------|---------|--------|
+| 知识分散 | 学生翻 PDF / 打教务处电话 | 规章统一入库，自然语言直接问 |
+| 回答不一致 | 不同老师口径不同 | 同一个知识库 + 同一套 Prompt，答案标准化 |
+| 答错代价高 | 「好像可以」→ 错过选课/毕业审核 | 强制引用到「第X条」，检索不到就明确拒答并给联系方式 |
+
+注意第三行的差异：普通客服答错最多是退款投诉，教务答错是学生错过选课、毕业审核出错。**所以「不答」比「答错」更可接受**，这决定了整条管线的设计取向。
 
 ### 1.2 技术需求推导
 
 ```
-业务需求                      技术需求                       选型决策
-──────────────────────────────────────────────────────────────────
-用户自然语言提问       →    需要 LLM 理解+生成          →   DeepSeek API (OpenAI 兼容)
-回答必须基于真实商品   →    需要检索增强 (RAG)          →   LangGraph 编排管线
-检索要准               →    单一检索不够                →   向量 + BM25 混合检索
-不能检索到无关内容     →    需要二次排序                →   启发式 Reranker
-流式体验               →    不能等全部生成完再显示       →   SSE (Server-Sent Events)
-多轮对话               →    需要上下文管理              →   会话 + 消息持久化
-多人使用               →    需要用户系统                →   JWT 双令牌认证
-管理员维护知识库       →    需要权限分级                →   user / admin 角色
-生产环境部署           →    需要容器化                   →   Docker Compose + Nginx
+业务需求                        技术需求                          选型
+─────────────────────────────────────────────────────────────────────────────
+口语化提问                     语义理解 + 生成                   DeepSeek API（OpenAI 兼容）
+回答必须基于真实规章           检索增强                          LangGraph 编排
+「第X条」这种精确词要能命中     单一向量检索不够                  向量 + BM25 + RRF 融合
+检索结果要能收窄到学生适用      元数据过滤                        doc_type / grade_years
+答错代价高                    可溯源 + 宁可不答                 强制引用 + 引用校验 + 阈值拒答
+首字延迟要低                  不能等整段生成完                   两段式：决策检索 → token 透传
+规章是长文档                   定长切分会切断条文                条款级切分（第X条）
+多人使用、权限不同             管理员/教务/学生                  三角色 RBAC
+上传大 PDF 不能卡住接口        解析与向量化要异步                Celery + 同步降级
 ```
+
+### 1.3 与通用文档问答的差别
+
+| 通用 RAG | 本项目 |
+|---|---|
+| 检索到什么就生成什么 | 重排分数低于阈值 → 直接拒答，附教务处电话 |
+| 回答末尾附「来源列表」 | 每个结论带 `[n]`，且编号必须是**本次检索到的**文档 |
+| 靠模型自觉标注 | 流式过程中**增量校验**，出现越界编号立即中断 |
+| 定长分块 | 条款级分块，引用精确到「第X条（第N页）」 |
 
 ---
 
 ## 二、系统架构
 
-### 2.1 整体架构图
+### 2.1 整体架构
 
 ```mermaid
 graph TD
     subgraph 客户端
         A[浏览器 - Next.js 14]
     end
-
-    subgraph 网关层
+    subgraph 网关
         B[Nginx :80]
     end
-
     subgraph 应用层
         C[FastAPI :8000]
         D[Celery Worker]
     end
-
     subgraph 数据层
         E[(PostgreSQL)]
         F[(Redis)]
-        G[(ChromaDB)]
+        G[(ChromaDB - 本地持久化)]
     end
+    H[DeepSeek LLM API]
 
-    subgraph 外部服务
-        H[DeepSeek LLM API]
-    end
-
-    A -->|HTTP/SSE| B
+    A -->|HTTP / SSE| B
     B -->|/api/*| C
     B -->|/| A
     C -->|读写| E
-    C -->|缓存/限流| F
+    C -->|broker / 缓存| F
     C -->|向量检索| G
-    C -->|LLM 调用| H
+    C -->|生成| H
     D -->|异步索引| G
     D -->|读写| E
     D -->|任务队列| F
 ```
 
-### 2.2 为什么是这个架构？
+### 2.2 分层与依赖方向
 
-**Nginx 在最前面而不是直连 FastAPI：**
-- 统一入口，前端开发用 `/api/v1` 代理到后端，无需跨域配置
-- 限流在网关层做，FastAPI 不感知（关注点分离）
-- 静态资源缓存 `/_next/static`，减轻前端服务器压力
-- SSE 长连接特殊处理（`proxy_buffering off`），避免代理层缓冲导致流式中断
+```
+api/       HTTP 层：参数校验 + 响应，不写业务逻辑
+services/  业务层：切分、索引编排、会话、记忆，不依赖 HTTP 对象
+models/    ORM 映射，不含业务规则
+rag/       管线核心：状态图、检索、重排、生成、引用校验，可脱离 API 单测
+core/      配置、数据库、安全、Redis
+tasks/     Celery 任务，复用 services
 
-**Celery Worker 独立进程：**
-- 文档索引（分块 + 向量化）是 CPU 密集型操作，不应阻塞 API 请求
-- Worker 可独立扩缩容，不影响 API 服务
+允许：api → services → models → core；api → rag；tasks → services / rag
+禁止：services → api；models → services；rag → api
+```
 
-**ChromaDB 用 PersistentClient 而非 HTTP：**
-- 本地开发免配置，Docker 中也可用 volume 持久化
-- 避免了 HTTP 网络开销，向量检索更快
-- 代价：不支持多进程并发写入，但当前查询量不需要
+这样拆的直接收益：`citation.py`、`split_into_clauses()`、`retriever.search()` 都是纯函数/纯服务，测试不需要起 HTTP、不需要 LLM Key。
 
 ---
 
 ## 三、数据流
 
-### 3.1 知识入库流程
+### 3.1 知识入库（同步 / 异步两条路径）
 
 ```mermaid
 sequenceDiagram
-    participant Admin as 管理员
+    participant T as 教务人员
     participant API as FastAPI
     participant DB as PostgreSQL
-    participant Celery as Celery Worker
-    participant Embed as Embedding Service
-    participant Chroma as ChromaDB
+    participant W as Celery Worker
+    participant R as Retriever
+    participant C as ChromaDB
 
-    Admin->>API: POST /admin/knowledge (title, content)
-    API->>DB: INSERT knowledge_docs
-    API->>Embed: embed_texts(chunks)
-    Embed-->>API: 向量列表
-    API->>Chroma: add_documents(chunks, embeddings)
-    API-->>Admin: 201 Created
-    Note over Celery: 异步重索引任务（备用）
-    Celery->>DB: 读取文档
-    Celery->>Chroma: 删除旧向量
-    Celery->>Embed: 重新向量化
-    Celery->>Chroma: 写入新向量
-```
-
-### 3.2 问答流程（核心 RAG 管线）
-
-```mermaid
-sequenceDiagram
-    participant User as 用户
-    participant API as FastAPI
-    participant Graph as LangGraph
-    participant Retriever as 混合检索器
-    participant Chroma as ChromaDB
-    participant Reranker as Reranker
-    participant LLM as DeepSeek API
-
-    User->>API: POST /chat/{id} (question)
-    API->>API: 保存 user message
-    API->>Graph: run_rag(question, history)
-
-    Note over Graph: 节点1: analyze_question
-    Graph->>Graph: 提取关键信息
-
-    Note over Graph: 节点2: retrieve_docs
-    Graph->>Retriever: search(question, top_k=10)
-    Retriever->>Retriever: embed_query(question)
-    Retriever->>Chroma: query(vector, n=20)
-    Retriever->>Retriever: BM25 关键词检索
-    Retriever->>Retriever: RRF 融合排序
-    Retriever-->>Graph: top 10 documents
-
-    Note over Graph: 节点3: grade_documents
-    Graph->>Reranker: rerank(question, docs)
-    Reranker-->>Graph: 重排序 + 过滤 (score > 0.1)
-    alt 有相关文档
-        Graph->>Graph: 进入 generate
-    else 无文档 + 重试 < 2
-        Graph->>Graph: rewrite_query → 回到 retrieve
+    T->>API: POST /admin/knowledge/upload (PDF/DOCX/MD/TXT)
+    API->>API: 解析 → 清洗 → 条款级切分
+    API->>DB: INSERT knowledge_docs (status=pending)
+    alt ASYNC_INDEX_ENABLED 且 broker 可用
+        API->>W: enqueue_index(doc_id)
+        API-->>T: 200 {status: "pending"}
+        W->>DB: status=indexing
+        W->>R: add_documents(chunks, metadata)
+        R->>C: upsert + bump index_version
+        W->>DB: status=ready
+    else broker 不可用 / 未开启
+        API->>R: 同步索引（同一条代码路径）
+        API->>DB: status=ready
+        API-->>T: 200 {status: "ready"}
     end
-
-    Note over Graph: 节点4: generate_answer
-    Graph->>LLM: prompt + context + question (stream)
-    LLM-->>Graph: token by token
-
-    Note over Graph: 节点5: check_hallucination
-    Graph->>Graph: 引用 vs 文档 一致性检查
-
-    Note over Graph: 节点6: format_output
-    Graph-->>API: citation + tokens
-    API-->>User: SSE: {type: "citation", data: [...]}
-    API-->>User: SSE: {type: "token", content: "..."}
-    API-->>User: SSE: {type: "done"}
-    API->>API: 保存 assistant message
 ```
 
-### 3.3 关键数据流决策
+状态机：`pending → indexing → ready | failed`。失败保留 `error_msg`，前端可直接点「重建索引」重试；broker 挂掉只是退化，不会让上传失败。
 
-**为什么先检索再重排序，而不是检索直接给 LLM？**
-- 向量检索对语义敏感但对精确关键词不敏感（"iPhone 16" 和 "iPhone 15" 向量距离可能很近）
-- BM25 对关键词精确但对语义不敏感（"手机" 和 "移动电话" 匹配不到）
-- RRF 融合两者优势，重排序再做精细调整
-- 最终给 LLM 的是「经过两轮筛选的高质量上下文」
+### 3.2 问答（两段式）
 
-**为什么用 LangGraph 而不是直接调用 retriever + LLM？**
-- 状态图提供了条件分支能力：检索不到 → 重写查询 → 重新检索
-- 6 个节点的职责分离，每个节点可独立测试和替换
-- 未来扩展（如加入 Agent 决策节点）只需加节点，不改现有逻辑
+这是整个系统最关键的设计。**状态图只做「决策 + 检索」，生成阶段直接透传 LLM token**，否则流式就是假的。
+
+```
+第一段：evidence_graph.ainvoke（毫秒级）
+  analyze → route ─┬─ chat   → 结束（闲聊不检索，省一次 LLM）
+                   └─ search → retrieve → grade ─┬─ 有证据 → 结束
+                                                 └─ 无证据且重试<2 → rewrite → retrieve
+
+第二段：run_rag 流式
+  无证据 → 拒答话术（含教务处联系方式）
+  有证据 → generator 流式 yield token
+             ├─ 每个 token 增量扫描 [n]
+             │    └─ 编号越界 → 立即发 reset，前端清空气泡 → 发拒答文案
+             └─ 生成结束 → verify_citations
+                  ├─ 有引用 → citation 事件
+                  └─ 有语料但无引用 → notice 事件（提示未标注出处）
+```
+
+### 3.3 检索链路
+
+```
+query
+ ├─ 元数据收窄：doc_type 走 Chroma 原生 where；grade_years 走 Python 后置过滤
+ │   （学生年级由请求参数传入，未传则不过滤）
+ ├─ 向量召回：Chroma query（`top_k×2`，带元数据过滤时 `×4` 以抵消过滤损耗）
+ ├─ 关键词召回：BM25，中文按单字切分，避免依赖分词器，同召回数
+ ├─ RRF 融合：score = Σ 1/(k + rank_i)，k=60
+ ├─ 启发式重排：unigram + bigram 重叠 + 精确匹配加分 + 原始分数 0.1 权重
+ └─ 阈值过滤：score ≤ MIN_RELEVANCE(0.1) 丢弃
+```
+
+为什么不用纯向量：规章里「补考」「缓考」「重修」这类词，向量空间里挨得很近，但学生在问具体哪一条；BM25 的精确匹配正好补这个短板。反过来「挂科了怎么办」这种表达，BM25 完全命中不了。RRF 让两者互补，且不需要调权重。
+
+### 3.4 引用校验
+
+`citation.py` 是纯函数，不依赖 LLM：
+
+| 函数 | 职责 |
+|---|---|
+| `extract_citation_indices(text)` | 抽出所有 `[n]` 编号 |
+| `verify_answer(answer, docs)` | 编号是否越界；有语料时是否至少有一个引用 |
+| `build_citations(answer, docs)` | 只返回答案**真正用到**的文档（而非全部检索结果） |
+| `doc_label(doc)` | 生成「《学籍管理规定》第X条（第N页）」 |
+
+越界引用的处理选择的是 **reset + 拒答**，而不是「让模型重写一遍再试」。理由是：模型凭空编了一个不存在的条款编号，说明它对上下文的理解已经不可信，重写大概率是换个编号继续编。
 
 ---
 
-## 四、模块职责与边界
+## 四、关键设计决策
 
-### 4.1 后端模块
+### 决策 1：两段式编排 vs 单图 `ainvoke`
 
-```
-api/v1/          ← HTTP 层：参数校验 + 响应格式化，不写业务逻辑
-  auth.py             输入: JSON → 输出: TokenResponse
-  sessions.py         输入: Token → 输出: SessionResponse[]
-  chat.py             输入: question → 输出: SSE stream
-  knowledge.py        输入: title+content → 输出: DocResponse
+| 方案 | 首字延迟 | 引用校验位置 | 复杂度 |
+|---|---|---|---|
+| 单图跑完拿完整答案再逐字 yield | = 整段生成时间（假流式） | 生成后 | 低 |
+| 状态图决策 + 流式生成 | ≈ 检索耗时 | 生成中增量校验 | 中 |
 
-services/        ← 业务层：纯逻辑，不依赖 HTTP 请求对象
-  auth_service.py     用户注册/登录/密码管理
-  chat_service.py     会话+消息的 CRUD
-  knowledge_service.py 文档 CRUD + 文本分块 + 索引
+选了后者。代价是「生成」这一步不在图里，需要 API 层与 `run_rag` 约定事件协议（`token / citation / reset / notice / done`），收益是首字延迟从秒级降到百毫秒级，而且能在幻觉出现的瞬间止损。
 
-models/          ← 数据层：ORM 映射，不写业务逻辑
-  user.py / session.py / message.py / knowledge.py
+### 决策 2：条款级切分
 
-rag/             ← RAG 管线：可独立于 API 测试
-  graph.py            LangGraph 状态图编排（总控）
-  retriever.py        混合检索（ChromaDB + BM25）
-  embeddings.py       文本向量化（三级降级）
-  reranker.py         重排序（启发式）
-  generator.py        LLM 答案生成（流式 + 非流式）
-
-core/            ← 基础设施：可被任何模块引用
-  config.py           环境变量管理
-  database.py         SQLAlchemy 引擎 + session
-  security.py         JWT + bcrypt
-  redis_client.py     Redis 连接池
+```python
+# 先按条预切，再对超长条文二次切分
+pattern = r"(?=第[一二三四五六七八九十百零〇\d]+\s*条)"
 ```
 
-### 4.2 前端模块
+- 同一条被切成多个 chunk 时，共享同一个 `clause_no`，引用仍能落到「第X条」
+- 表格类培养方案不做条款切分，按行拼成「课程-学分」文本块
+- 页码存在 `source_meta`，PDF 引用可以带页
 
-```
-app/
-  layout.tsx      ← 全局布局：侧边栏 + 认证状态检查
-  page.tsx        ← 入口：自动跳转
-  login/          ← 登录页
-  register/       ← 注册页
-  chat/           ← 聊天主页：会话列表 + 对话区
-    _components/
-      ChatClient.tsx  ← 核心聊天组件（可复用）
-    [id]/         ← 会话直链（2026-08 新增）
-  admin/          ← 知识库管理：CRUD + 批量导入
-  settings/       ← 个人设置：修改密码
-
-lib/
-  api.ts          ← API 封装：带 token 注入 + 401 自动跳转
-  auth.ts         ← Zustand 状态管理：登录/登出/用户信息
-  types.ts        ← TypeScript 类型定义
-```
-
-### 4.3 模块间依赖规则
-
-```
-✅ 允许的依赖方向：
-   api → services → models → core
-   api → rag
-   tasks → services / rag / models / core
-
-❌ 禁止的依赖方向：
-   services → api       （业务层不应知道 HTTP 细节）
-   models → services    （数据层不应有业务逻辑）
-   rag → api            （RAG 管线应独立于传输层）
-```
-
----
-
-## 五、关键设计决策与 Trade-off 分析
-
-### 决策 1：ChromaDB vs Milvus
+### 决策 3：ChromaDB vs Milvus
 
 | 维度 | ChromaDB | Milvus |
-|------|----------|--------|
-| 部署复杂度 | `pip install` 即可，本地持久化 | 需要独立服务，内存 >= 4GB |
-| 性能 | 适合百万级以下文档 | 适合亿级文档 |
-| 功能 | 基础 CRUD + metadata 过滤 | 分区、索引类型选择、分布式 |
-| 运维成本 | 零（嵌入式） | 高（独立集群） |
+|---|---|---|
+| 部署 | 嵌入式，一个目录 | 独立服务，内存 ≥ 4GB |
+| 规模 | 十万级 chunk 内够用 | 亿级 |
+| 运维 | 零 | 集群运维 |
 
-**选择 ChromaDB 的原因：** 商品知识库规模在百到万级，ChromaDB 完全够用。省下的运维复杂度用于打磨 RAG 管线质量。如果未来文档量达到百万级，迁移路径清晰：ChromaDB → Milvus 的 API 差异仅封装在 `retriever.py` 一个文件里。
+教务知识库是百到千级文档、万级 chunk，Chroma 完全够用。省下的运维精力用于打磨管线质量。迁移路径也清晰：向量调用集中在 `retriever.py` 一个文件。
 
-### 决策 2：SSE vs WebSocket vs 普通轮询
+### 决策 4：本地向量用 HashingVectorizer，不用 TF-IDF
 
-| 维度 | SSE | WebSocket | 轮询 |
-|------|-----|-----------|------|
-| 协议 | HTTP（单向） | WS（双向） | HTTP |
-| 复杂度 | 低，浏览器原生支持 | 中，需要 WS 库 | 低 |
-| 适用场景 | 服务端→客户端推送 | 双向实时通信 | 不适用 |
+TF-IDF 需要 `fit` 出词表，而本项目是「先入库、后查询」的在线场景：
 
-**选择 SSE 的原因：** RAG 问答场景是单向的（用户发问题 → AI 流式返回），不需要双向通信。SSE 比 WS 简单：HTTP 协议无需升级握手，Nginx 配置简单，浏览器 `EventSource` 原生支持。代价是不能从客户端主动取消生成（需要用 `fetch` + `AbortController` 代替原生 `EventSource`）。
+- 新查询含词表外字符 → 该维度全 0，向量退化
+- 重建词表 → 已入库向量与新向量不在同一特征空间
+- API 与 Celery worker 各自 fit → 两边向量空间互不相通
 
-### 决策 3：LangGraph 状态图 vs 硬编码流程
+HashingVectorizer 把字符 n-gram 直接哈希到固定 1024 维：**无词表、无状态**，同一文本在任何进程任何时刻都得到同一向量。代价是失去可解释性（无法反查特征词），对检索够用。
 
-**选择 LangGraph 的原因：**
-- 条件分支天然适配：检索不到 → 重写查询 → 重新检索，这种「根据中间结果决定下一步」的逻辑用 if-else 会很乱
-- 节点职责隔离：analyze / retrieve / grade / generate / check 每个节点独立开发、独立测试、独立替换
-- 未来扩展：加 Agent 决策节点不改现有节点，只在图中插入新节点和边
+这条是被测试逼出来的：中文夹具上线后，所有词表外查询拿到的相似度完全一样，才定位到词表漂移。
 
-**代价：** 多引入一个框架依赖（langgraph），学习曲线略高。但对于面试来说，这正是「我不是简单调 API，我理解了编排模式」的证明。
+### 决策 5：BM25 跨进程一致性
 
-### 决策 4：JWT 双令牌 vs Session Cookie
+BM25 是进程内存结构，API 写完向量后，worker（或另一个 API 进程）的 BM25 仍是旧的，混合检索会静默退化成纯向量。
 
-| 维度 | JWT 双令牌 | Session Cookie |
-|------|-----------|---------------|
-| 服务端状态 | 无状态（令牌自带信息） | 有状态（服务端存 session） |
-| 水平扩展 | 天然支持 | 需要共享 session 存储 |
-| 安全性 | access 短期 + refresh 长期 | 单一 session |
-| 前端适配 | 移动端/API 都可用 | 仅浏览器 |
+做法：每次写索引时在 Chroma 集合 metadata 上自增 `index_version`；查询前按 TTL（默认 5s）比对版本号，不一致就全量重建 BM25。
 
-**选择 JWT 的原因：** access_token 30min 过期 + refresh_token 7d，结合前端自动刷新，兼顾安全和体验。token 中携带 `role` 仅用于前端隐藏入口；**鉴权每次按主键查库**，管理员改角色后对方立刻生效，不需要等 token 过期重新登录。
+> 踩过的坑：Chroma 的 collection 句柄会**缓存 metadata**，别的进程 `modify` 之后旧句柄读到的还是旧值。必须 `client.get_collection()` 重新取句柄，否则版本号永远不变。
 
-### 决策 5：Embedding 三级降级策略
+### 决策 6：三角色 RBAC，鉴权查库
 
 ```
-API 模式 (远程 Embedding API)
-  ↓ 失败或无配置
-字符 n-gram 哈希 (本地, sklearn HashingVectorizer, 不需要 GPU)
-  ↓ 极端情况失败
-简单哈希 (MD5 字符向量)
+admin   用户管理 + 资料管理
+teacher 资料管理
+student 问答
 ```
 
-**为什么这样设计：** 开发环境不需要配置 Embedding API Key 就能跑通全流程。字符级 n-gram 对中文友好（不需要分词），效果不是最优，但足够验证流程。生产环境配置 API Key 后自动切换。三级降级确保系统永远不会因为向量化失败而崩溃。
+token 里的 `role` 只用于前端隐藏入口，**每次鉴权按主键查库**。这样管理员改角色后立即生效，不需要等对方重新登录；代价是每个受保护请求多一次主键查询（可接受，且为后续加缓存留了口子）。
 
-**为什么本地回退用 HashingVectorizer 而不是 TF-IDF：**
-TF-IDF 依赖 `fit` 出来的词表，而本项目是「先入库、后查询」的在线场景，词表会漂移——
-新查询含词表外字符时整行为 0；重建词表后已入库向量与新向量不在同一特征空间；
-API 与 Celery worker 各自 fit，向量空间还互不相通。
-HashingVectorizer 把 n-gram 直接哈希到固定 1024 维，**无词表、无状态**，
-同一文本在任何进程、任何时刻都得到同一向量，代价是可解释性变差（无法反查特征词）。
+会话写入侧也做了归属校验：`POST /chat/{session_id}` 必须先确认会话属于当前用户，否则 404 —— 教务场景的会话里会出现学号、成绩等个人信息。
 
-### 决策 6：前端技术栈 Next.js vs Vue 3
+### 决策 7：Celery 异步索引 + 同步降级
 
-**选择 Next.js 的原因：** （与路线图不一致，这是一个需要说明的 trade-off）
-- Next.js App Router 支持 SSR + SSG，SEO 友好
-- React 生态更成熟（react-markdown、zustand 等）
-- API Routes 内置代理功能（`next.config.js` rewrites），开发环境无需 Nginx
-- 如果团队技术栈是 Vue，迁移成本可控：组件逻辑是纯 TypeScript，UI 层重写即可
+上传 PDF 的解析 + 向量化可能几十秒，不能占着 HTTP 连接。但「必须有 Redis 才能上传」对本地开发和小规模部署太苛刻。
+
+所以 `enqueue_index()` 返回 False（broker 连不上）时，直接走同步路径，两条路径复用同一个 `index_document()`，行为一致，只是等待时间不同。
+
+### 决策 8：表结构变更不引 Alembic
+
+`core/database.py` 维护 `_ADDED_COLUMNS`，启动时对比实际表结构补列并回填默认值（SQLite / PostgreSQL 通用）。这版只做「加列」，不做重命名/删列/回滚 —— 复杂变更仍应上 Alembic，这一点写进了已知边界。
+
+### 决策 9：SSE 而非 WebSocket
+
+问答是单向推送（服务端 → 客户端），SSE 用普通 HTTP，Nginx 只需 `proxy_buffering off`，浏览器原生支持。代价是不能从客户端主动取消，前端用 `fetch` + `AbortController` 替代 `EventSource` 解决。
+
+---
+
+## 五、评估
+
+`backend/data/eval_queries.json`：10 条标注查询，覆盖学籍异动、选课规则、考试与重修、毕业与学位四类，每条带 `relevant_titles` 与 `expected_keywords`。
+
+| 检索指标 | 回答指标 |
+|---|---|
+| Hit@1 / Hit@3 / Hit@5 | 关键词覆盖率 |
+| MRR | 是否带引用 |
+| Recall@5 / Precision@5 | 非空 / 长度合理 / 综合分 |
+
+评估完全规则化，不调 LLM，所以可以进 CI：改切分策略或融合参数后跑一遍，看 Hit@3 有没有掉。
 
 ---
 
 ## 六、非功能需求
 
-| 需求 | 实现方式 | 当前状态 |
-|------|---------|---------|
-| 安全性 | JWT 认证、bcrypt 密码哈希、Nginx 限流、CORS 白名单 | ✅ |
-| 可靠性 | Embedding 三级降级、Celery 任务重试（3次）、数据库连接池 | ✅ |
-| 可维护性 | 分层架构、模块边界清晰、类型提示（TypeScript + Pydantic） | ✅ |
-| 可扩展性 | retriever/generator/embedding 接口化、Docker Compose 独立扩缩 | ✅ |
-| 可观测性 | 健康检查端点 `/api/health`、Docker healthcheck | 🟡 缺结构化日志 |
+| 需求 | 实现 | 状态 |
+|---|---|---|
+| 安全 | JWT 双令牌、bcrypt、Nginx 限流（20/60 r/m）、CORS 白名单 | ✅ |
+| 可靠性 | Embedding 三级降级、Celery 重试、broker 不可用降级同步 | ✅ |
+| 可追责 | 强制引用 + 流式校验 + 越界 reset + 拒答话术 | ✅ |
+| 可维护 | 分层 + 纯函数校验 + 类型提示（Pydantic / TS） | ✅ |
+| 可观测 | `/api/health`、Docker healthcheck、索引状态字段 | 🟡 缺结构化日志 |
+| 性能 | 真流式、RRF 免调参、单进程 Chroma 免网络开销 | ✅ |
 
 ---
 
-## 七、待改进项（技术债）
+## 七、已知边界与技术债
 
-| 优先级 | 问题 | 影响 | 改进方向 |
-|--------|------|------|---------|
-| P0 | 仅支持手动录入 + JSON 导入 | 知识入库门槛高 | 接入 PDF/Word/Markdown 解析 |
-| P0 | 无 Agent 决策能力 | 每问必检索，闲聊场景浪费 | LangGraph 加 Tool 节点 |
-| P1 | Embedding 模型名硬编码 | DeepSeek API 不可用 | 配置驱动的模型选择 |
-| P1 | 查询重写过于简单 | 检索召回率不稳定 | 用 LLM 做语义查询重写 |
-| P1 | Reranker 未启用 Cross-encoder | 重排序精度有提升空间 | 可选加载 sentence-transformers |
-| P2 | 无结构化日志 | 问题排查困难 | 接入 loguru 或 structlog |
-| P2 | 无 RAG 评估体系 | 无法量化优化效果 | 检索命中率 + 回答质量评分 |
+| 优先级 | 问题 | 影响 | 方向 |
+|---|---|---|---|
+| P1 | 拒答阈值 `MIN_RELEVANCE=0.1` 是硬编码 | 可能误拒/漏拒 | 用标注集扫 0.2–0.5，按「误拒率 vs 幻觉率」定 |
+| P1 | 无个人数据查询 | 「我还差几个学分」答不了 | P3：学号绑定 + 成绩导入 + `data_query` 节点 |
+| P2 | Redis 答案缓存未接线 | 重复问题重复调用 LLM | `core/redis_client.py` 已就绪，按问题+年级维度缓存 |
+| P2 | 扫描件 PDF 不支持 | 需先 OCR | 有意不引入视觉模型，控制依赖 |
+| P2 | BM25 全量重建 | 十万 chunk 后重建开销明显 | 换独立检索引擎或按 doc_type 分区 |
+| P3 | 无结构化日志 | 线上排障靠 grep | loguru / structlog |

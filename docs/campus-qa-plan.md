@@ -1,6 +1,7 @@
 # 智能校园教务问答平台 — 改造方案
 
-> 基线项目：RAG Ecommerce（FastAPI + LangGraph + ChromaDB + Next.js）
+> 基线项目：通用 RAG 客服 Demo（FastAPI + LangGraph + ChromaDB + Next.js）
+> 本文是改造前写下的方案，用于记录取舍与分期；已完成部分见 README 的路线图。
 > 版本 1.0 | 2026-11-30
 > 硬约束：**不引入任何新技术栈 / 新框架 / 新中间件**，只复用已有依赖与已装未用的能力
 
@@ -321,4 +322,4 @@ analyze → route ─┬─ chat        → direct_chat ────────
 3. `knowledge.py` 模型加 `doc_type / grade_years / effective_date / status`，同步迁移
 4. `knowledge_service.py` 加条款感知切分 + metadata 透传
 5. `graph.py` 把 `check_hallucination` 换成 `verify_citations`，`run_rag` 改真流式
-6. `data/` 放 3 份样例教务文档 + 30 条评估集，替换 `sample_products.json`
+6. `data/` 放 3 份样例教务规章 + 1 份培养方案，`backend/data/eval_queries.json` 放标注集

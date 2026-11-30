@@ -1,4 +1,4 @@
-# 生产部署指南 — RAG Ecommerce
+# 生产部署指南 — 智能校园教务问答平台
 
 > ⚠️ 本文档面向运维人员。部署前请完整阅读。
 
@@ -45,10 +45,10 @@ LLM_API_KEY=sk-your-deepseek-api-key         # DeepSeek / OpenAI API Key
 SECRET_KEY=openssl-rand-hex-32-output        # JWT 签名密钥（生产必须换）
 
 # ===== 数据库 =====
-DATABASE_URL=postgresql+asyncpg://rag_user:STRONG_PASSWORD@postgres:5432/rag_ecommerce
+DATABASE_URL=postgresql+asyncpg://rag_user:STRONG_PASSWORD@postgres:5432/campus_qa
 POSTGRES_USER=rag_user
 POSTGRES_PASSWORD=STRONG_PASSWORD            # 生产必须修改
-POSTGRES_DB=rag_ecommerce
+POSTGRES_DB=campus_qa
 
 # ===== LLM =====
 LLM_BASE_URL=https://api.deepseek.com/v1     # 或其他 OpenAI 兼容 API
@@ -70,7 +70,7 @@ ADMIN_USERNAME=admin
 ADMIN_PASSWORD=STRONG_ADMIN_PASSWORD         # 生产必须修改
 
 # ===== 应用 =====
-APP_NAME=RAG E-commerce Q&A
+APP_NAME=智能校园教务问答平台
 DEBUG=false
 
 # ===== RAG 参数 =====
@@ -95,12 +95,12 @@ docker-compose up -d
 
 # 3. 验证
 curl http://localhost:80/api/health
-# → {"status":"ok","app":"RAG E-commerce Q&A"}
+# → {"status":"ok","app":"智能校园教务问答平台"}
 
 # 4. 导入初始知识库
 curl -X POST http://localhost:80/api/v1/admin/knowledge/import \
   -H "Authorization: Bearer $(获取管理员 token)" \
-  -F "file=@data/sample_products.json"
+  -F "file=@data/sample_regulations.json"
 ```
 
 ### 3.2 生产优化配置
@@ -235,8 +235,8 @@ server {
 #!/bin/bash
 BACKUP_DIR="/backups/postgres"
 mkdir -p $BACKUP_DIR
-docker exec rag-postgres pg_dump -U rag_user rag_ecommerce \
-  > "$BACKUP_DIR/rag_ecommerce_$(date +%Y%m%d).sql"
+docker exec rag-postgres pg_dump -U rag_user campus_qa \
+  > "$BACKUP_DIR/campus_qa_$(date +%Y%m%d).sql"
 
 # 保留最近 7 天的备份
 find $BACKUP_DIR -name "*.sql" -mtime +7 -delete
@@ -247,7 +247,7 @@ find $BACKUP_DIR -name "*.sql" -mtime +7 -delete
 ```bash
 # ChromaDB 数据目录在 Docker volume 中
 # 备份 volume 数据
-docker run --rm -v rag-ecommerce_chromadb_data:/data -v /backups:/backup \
+docker run --rm -v campus-qa_chromadb_data:/data -v /backups:/backup \
   alpine tar czf /backup/chromadb_$(date +%Y%m%d).tar.gz -C /data .
 ```
 
@@ -255,7 +255,7 @@ docker run --rm -v rag-ecommerce_chromadb_data:/data -v /backups:/backup \
 
 ```bash
 # 每天凌晨 3 点备份
-0 3 * * * /opt/rag-ecommerce/scripts/backup.sh >> /var/log/rag-backup.log 2>&1
+0 3 * * * /opt/campus-qa/scripts/backup.sh >> /var/log/rag-backup.log 2>&1
 ```
 
 ---

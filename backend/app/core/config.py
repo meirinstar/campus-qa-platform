@@ -13,7 +13,7 @@ _ENV_FILE = os.path.abspath(_ENV_FILE)
 
 class Settings(BaseSettings):
     # 数据库
-    database_url: str = "sqlite+aiosqlite:///./rag_ecommerce.db"
+    database_url: str = "sqlite+aiosqlite:///./campus_qa.db"
 
     # Redis
     redis_url: str = "redis://localhost:6379/0"
