@@ -297,19 +297,26 @@ lib/
 | 安全性 | access 短期 + refresh 长期 | 单一 session |
 | 前端适配 | 移动端/API 都可用 | 仅浏览器 |
 
-**选择 JWT 的原因：** access_token 30min 过期 + refresh_token 7d，结合前端自动刷新，兼顾安全和体验。token 中携带 `is_admin` 字段，避免每次请求都查数据库。
+**选择 JWT 的原因：** access_token 30min 过期 + refresh_token 7d，结合前端自动刷新，兼顾安全和体验。token 中携带 `role` 仅用于前端隐藏入口；**鉴权每次按主键查库**，管理员改角色后对方立刻生效，不需要等 token 过期重新登录。
 
 ### 决策 5：Embedding 三级降级策略
 
 ```
 API 模式 (远程 Embedding API)
   ↓ 失败或无配置
-TF-IDF (本地, sklearn, 不需要 GPU)
+字符 n-gram 哈希 (本地, sklearn HashingVectorizer, 不需要 GPU)
   ↓ 极端情况失败
 简单哈希 (MD5 字符向量)
 ```
 
-**为什么这样设计：** 开发环境不需要配置 Embedding API Key 就能跑通全流程。TF-IDF 对中文友好（char n-gram），效果虽然不是最优，但足够验证流程。生产环境配置 API Key 后自动切换。三级降级确保系统永远不会因为向量化失败而崩溃。
+**为什么这样设计：** 开发环境不需要配置 Embedding API Key 就能跑通全流程。字符级 n-gram 对中文友好（不需要分词），效果不是最优，但足够验证流程。生产环境配置 API Key 后自动切换。三级降级确保系统永远不会因为向量化失败而崩溃。
+
+**为什么本地回退用 HashingVectorizer 而不是 TF-IDF：**
+TF-IDF 依赖 `fit` 出来的词表，而本项目是「先入库、后查询」的在线场景，词表会漂移——
+新查询含词表外字符时整行为 0；重建词表后已入库向量与新向量不在同一特征空间；
+API 与 Celery worker 各自 fit，向量空间还互不相通。
+HashingVectorizer 把 n-gram 直接哈希到固定 1024 维，**无词表、无状态**，
+同一文本在任何进程、任何时刻都得到同一向量，代价是可解释性变差（无法反查特征词）。
 
 ### 决策 6：前端技术栈 Next.js vs Vue 3
 

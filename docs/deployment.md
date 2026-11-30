@@ -55,7 +55,7 @@ LLM_BASE_URL=https://api.deepseek.com/v1     # 或其他 OpenAI 兼容 API
 LLM_MODEL=deepseek-chat
 
 # ===== Embedding（可选）=====
-# 留空使用本地 TF-IDF（零成本，精度略低）
+# 留空使用本地字符 n-gram 哈希向量（零成本，精度略低）
 # 填写则使用远程 API（精度高，有成本）
 EMBEDDING_API_KEY=
 EMBEDDING_BASE_URL=
@@ -170,7 +170,7 @@ services:
 | 服务 | CPU | 内存 | 原因 |
 |------|-----|------|------|
 | backend | 1-2 核 | 512M-2G | uvicorn 单进程约 200MB，4 workers × 200MB + overhead |
-| celery-worker | 1-2 核 | 512M-2G | Embedding 计算（TF-IDF/sklearn）消耗 CPU |
+| celery-worker | 1-2 核 | 512M-2G | Embedding 计算（HashingVectorizer/sklearn）消耗 CPU |
 | chromadb | 1 核 | 512M-2G | 向量检索是内存密集型，索引越大内存需求越高 |
 | postgres | 0.5-1 核 | 256M-1G | 知识库规模小（千级文档），不需要大内存 |
 | redis | 0.25 核 | 64M-256M | 仅缓存 + Celery broker，开启 AOF 持久化 |
@@ -330,7 +330,7 @@ max_overflow=40    # 溢出连接数
 ```bash
 # 根据 CPU 核心数调整
 celery -A tasks.celery_app worker --concurrency=4  # 4 核服务器
-# 索引任务是 CPU 密集型（TF-IDF），并发数不应超过 CPU 核心数
+# 索引任务是 CPU 密集型（向量化），并发数不应超过 CPU 核心数
 ```
 
 ---

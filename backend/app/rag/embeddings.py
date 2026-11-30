@@ -1,6 +1,6 @@
 """
 文本向量化服务
-方案：DeepSeek API 优先 → TF-IDF 轻量回退
+方案：Embedding API 优先 → 字符 n-gram 哈希向量回退（无需词表）
 """
 import numpy as np
 from functools import lru_cache
@@ -8,33 +8,45 @@ from app.core.config import get_settings
 
 settings = get_settings()
 
-# TF-IDF 相关（懒加载）
-_tfidf_vectorizer = None
-_tfidf_fitted = False
+# 哈希向量器（懒加载，无状态）
+_vectorizer = None
 
 
-def _get_tfidf():
-    """懒加载 TF-IDF 向量器（sklearn）"""
-    global _tfidf_vectorizer
-    if _tfidf_vectorizer is None:
-        from sklearn.feature_extraction.text import TfidfVectorizer
-        _tfidf_vectorizer = TfidfVectorizer(
-            analyzer='char_wb',
+def _get_vectorizer():
+    """
+    懒加载字符 n-gram 哈希向量器（sklearn）
+
+    为什么不用 TfidfVectorizer：
+    TF-IDF 依赖 fit 出来的词表，而本项目是「先入库、后查询」的在线场景，
+    词表会持续漂移：
+      1. 新文档/查询含词表外字符时整行为 0，相似度失去意义；
+      2. 重建词表后，已入库向量与新向量不在同一特征空间，检索变随机；
+      3. 多进程（API / Celery worker）各自 fit，向量空间互不相通。
+    HashingVectorizer 把 n-gram 直接哈希到固定 1024 维，没有词表，
+    同一文本在任何进程、任何时刻都得到同一向量。
+    """
+    global _vectorizer
+    if _vectorizer is None:
+        from sklearn.feature_extraction.text import HashingVectorizer
+        _vectorizer = HashingVectorizer(
+            analyzer="char_wb",      # 字符级 n-gram，中文无需分词
             ngram_range=(2, 4),
-            min_df=1,
-            max_features=1024,
+            n_features=1024,         # 与历史维度一致，无需改库
+            norm="l2",               # 单位向量，内积即余弦相似度
+            alternate_sign=False,    # 保持非负，避免哈希正负抵消
+            dtype=np.float32,
         )
-    return _tfidf_vectorizer
+    return _vectorizer
 
 
 class EmbeddingService:
-    """文本向量化：API 优先，TF-IDF 回退"""
+    """文本向量化：API 优先，哈希向量回退"""
 
     def __init__(self):
         # 动态获取配置：避免模块级 settings 快照导致运行期修改环境变量不生效
         self._settings = get_settings()
         self._use_api = bool(self._settings.embedding_api_key)
-        self._dim = 1024  # TF-IDF 特征维度
+        self._dim = 1024  # 向量维度
 
     def embed_texts(self, texts: list[str]) -> list[list[float]]:
         """批量文本向量化"""
@@ -47,7 +59,7 @@ class EmbeddingService:
             except Exception:
                 pass
 
-        return self._embed_tfidf(texts)
+        return self._embed_local(texts)
 
     def embed_query(self, text: str) -> list[float]:
         """单条查询向量化"""
@@ -70,24 +82,12 @@ class EmbeddingService:
         data = response.json()
         return [item["embedding"] for item in data["data"]]
 
-    def _embed_tfidf(self, texts: list[str]) -> list[list[float]]:
-        """TF-IDF 字符 n-gram 向量化（无需下载模型）"""
-        global _tfidf_fitted
-        vectorizer = _get_tfidf()
-
+    def _embed_local(self, texts: list[str]) -> list[list[float]]:
+        """字符 n-gram 哈希向量（无词表，无需下载模型）"""
         try:
-            if not _tfidf_fitted:
-                vectors = vectorizer.fit_transform(texts)
-                _tfidf_fitted = True
-            else:
-                vectors = vectorizer.transform(texts)
-                # 若当前批次中存在与既有词表完全无交集的文本（全零行），
-                # 重建词表以保证每行都得到有效向量（避免查询/新文档全零退化）
-                if texts and (vectors.getnnz(axis=1) == 0).any():
-                    vectors = vectorizer.fit_transform(texts)
+            vectorizer = _get_vectorizer()
+            dense = vectorizer.transform(texts).toarray()
 
-            # 转为稠密数组，填充到固定维度
-            dense = vectors.toarray()
             result = []
             for row in dense:
                 vec = list(row.astype(float))
@@ -96,7 +96,7 @@ class EmbeddingService:
                     vec.extend([0.0] * (self._dim - len(vec)))
                 else:
                     vec = vec[:self._dim]
-                # 归一化
+                # 归一化（HashingVectorizer 已做 l2，这里兜底）
                 norm = np.linalg.norm(vec)
                 if norm > 0:
                     vec = (np.array(vec) / norm).tolist()

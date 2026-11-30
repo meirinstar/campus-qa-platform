@@ -60,7 +60,7 @@ models/          # SQLAlchemy ORM（User, Session, Message, KnowledgeDoc）
 rag/             # RAG 管线核心
   graph.py       #   LangGraph 状态图：evidence_graph（决策+检索）+ 流式生成
   retriever.py   #   混合检索（ChromaDB + BM25 + RRF）、元数据过滤、索引版本同步
-  embeddings.py  #   向量化（API → TF-IDF → 哈希 三级降级）
+  embeddings.py  #   向量化（API → 字符 n-gram 哈希 → 简单哈希 三级降级）
   reranker.py    #   重排序（启发式关键词重叠）
   generator.py   #   LLM 生成（OpenAI 兼容协议），strict 模式用于校验失败重写
   router.py      #   意图路由（规则 + LLM 双层）
@@ -108,7 +108,7 @@ run_rag（流式，API 层消费）
 1. **环境变量 `.env` 在项目根目录**，backend 通过 `pydantic-settings` 读取
 2. **数据库自动适配**：`database.py` 根据 `DATABASE_URL` 前缀切换 PostgreSQL/SQLite 引擎
 3. **ChromaDB 本地持久化**：`PersistentClient` 存到 `chroma_data/`（或用 `CHROMA_PERSIST_PATH` 指定），不依赖 HTTP 服务
-4. **Embedding 无外部依赖**：默认 sklearn TF-IDF 字符 n-gram，断网也能跑；有 API Key 时优先远程
+4. **Embedding 无外部依赖**：默认 sklearn HashingVectorizer 字符 n-gram（无词表、跨进程稳定），断网也能跑；有 API Key 时优先远程。早期用 TF-IDF，因在线场景词表漂移会导致查询向量退化为同一个而废弃
 5. **JWT 双令牌**：access_token 30min + refresh_token 7d，前端自动用 refresh 换新
 6. **SSE 非 WebSocket**：聊天流式返回用 Server-Sent Events，事件类型 `citation / token / reset / notice / done`
 7. **角色以数据库为准**：token 里的 `role` 只用于前端隐藏入口，鉴权每次查库，改角色后无需重新登录
@@ -161,7 +161,7 @@ cd frontend && npx tsc --noEmit        # 类型检查
 | 混合检索 (ChromaDB 向量 + BM25 关键词 + RRF 融合) | ✅ |
 | 文档重排序 (启发式关键词重叠评分) | ✅ |
 | SSE 流式返回 | ✅ |
-| Embedding 三级降级 (API → TF-IDF → 哈希) | ✅ |
+| Embedding 三级降级 (API → 字符 n-gram 哈希 → MD5 哈希) | ✅ |
 
 ### 第三阶段：工程质量（已完成 ✅）
 

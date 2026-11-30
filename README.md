@@ -173,7 +173,7 @@ cd backend && pytest
 | `LLM_API_KEY` | LLM API Key | 必填 |
 | `LLM_BASE_URL` | API 地址 | `https://api.deepseek.com/v1` |
 | `LLM_MODEL` | 模型名 | `deepseek-chat` |
-| `EMBEDDING_API_KEY` | 留空则用本地 TF-IDF | 空 |
+| `EMBEDDING_API_KEY` | 留空则用本地字符 n-gram 哈希向量 | 空 |
 | `CAMPUS_NAME` | 学校名称（拒答话术） | `示范大学` |
 | `CONTACT_PHONE` | 教务处电话（拒答话术） | 占位值 |
 | `DATABASE_URL` | 数据库 | SQLite |
