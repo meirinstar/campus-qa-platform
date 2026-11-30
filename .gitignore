@@ -1,0 +1,39 @@
+# 环境与密钥（绝不能提交）
+.env
+.env.local
+*.pem
+
+# 数据库与向量库（可重建，体积大）
+*.db
+*.db-journal
+*.sqlite3
+chroma_data/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.pytest_cache/
+*.pytest_cache
+.coverage
+htmlcov/
+
+# 前端
+node_modules/
+.next/
+out/
+dist/
+*.tsbuildinfo
+
+# 冒烟测试临时目录
+.smoke/
+
+# 工具与系统
+.workbuddy/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.log

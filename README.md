@@ -1,0 +1,205 @@
+# 智能校园教务问答平台
+
+> 基于 RAG 的教务政策问答系统：把规章、培养方案变成可对话的知识库，**答案必须能落到具体条款**。
+
+面向高校教务场景（学籍管理、选课考试、培养方案、毕业学位），解决三个问题：
+学生问得口语化、文件写得法条化、答错了代价高。
+
+## 与通用 RAG 问答的区别
+
+| 通用文档问答 | 本项目 |
+|---|---|
+| 检索到就生成 | 检索不到就**拒答**，并给出教务处联系方式 |
+| 回答带"来源列表" | 每个结论强制标注 `[n]`，且编号必须是本次检索到的文档 |
+| 引用靠模型自觉 | **流式过程中校验**，出现不存在的编号立即中断并降级 |
+| 定长分块 | **条款级分块**，引用精确到「第X条（第N页）」 |
+
+## 技术栈
+
+| 层级 | 技术 |
+|---|---|
+| 前端 | Next.js 14 + React 18 + TypeScript + Tailwind CSS + Zustand |
+| 后端 | FastAPI + SQLAlchemy Async + LangGraph + Pydantic |
+| 检索 | ChromaDB（向量）+ BM25（关键词）+ RRF 融合 + 启发式重排 |
+| LLM | DeepSeek API（OpenAI 兼容协议，可替换） |
+| 数据库 | PostgreSQL（生产）/ SQLite（开发） |
+| 部署 | Docker Compose + Nginx（限流 + SSE 免缓冲） |
+
+## 核心特性
+
+| 特性 | 说明 |
+|---|---|
+| **条款级分块** | 先按「第X条」切成语义单元，超长条文再二次切分，metadata 带 `clause_no` / `page` |
+| **强制引用** | Prompt 要求每个结论带 `[n]`，参考资料以「《文档》条款（页码）」标注，模型可直接复用 |
+| **引用校验** | 纯函数 `verify_answer`：越界编号视为幻觉，无语料时要求引用；不通过则 strict 重写一次，仍失败则拒答 |
+| **阈值拒答** | 重排分数低于阈值的文档不进入生成，无证据时明确告知并给出求助渠道 |
+| **真流式** | 状态图只负责「决策 + 检索」，生成阶段直接透传 LLM token，首字延迟不等于整段生成时间 |
+| **流式引用校验** | 生成过程中增量扫描 `[n]`，出现非法编号立即 `reset` 中断，前端清空气泡后显示拒答文案 |
+| **意图路由** | 规则引擎（教务强信号词）+ LLM 兜底，闲聊不触发检索，节省调用成本 |
+| **Token 感知记忆** | 按 token 预算回填历史，被丢弃的早期对话做规则化摘要（保留课程/专业/年级实体） |
+| **会话归属校验** | 所有写操作校验会话归属，防止向他人会话写入（教务场景涉及个人信息） |
+| **三角色 RBAC** | 管理员（用户+资料）/ 教务人员（资料）/ 学生（问答），鉴权以数据库为准，改角色无需重新登录 |
+| **异步索引** | 上传立即返回 `status=pending`，Celery worker 后台索引；broker 不可用时自动退回同步，不会因基础设施缺失导致上传失败 |
+| **索引一致性** | BM25 是内存结构，用向量库 metadata 存版本号，跨进程/重启后自动重建，避免混合检索静默退化为纯向量检索 |
+| **元数据过滤** | 资料按 `doc_type`（规章/培养方案/通知/FAQ）与 `grade_years`（适用年级）打标，检索时按学生年级收窄范围 |
+
+## 问答管线
+
+```
+学生提问
+  ↓
+[状态图] analyze → route ─┬─ chat        → 直接对话（不检索）
+                          └─ search      → 混合检索 → 重排 → 低分过滤
+                                              ↓
+                                    证据就绪（filtered_docs）
+  ↓
+[生成阶段] 以「《文档》第X条（第N页）」为参考资料，透传 LLM token
+  ↓
+[增量校验] 每出现一个 [n] 就检查是否越界 → 越界立即 reset + 拒答
+  ↓
+[整段复核] 有语料却无引用 → 追加"未标注出处"提示；有引用则下发 citation 事件
+```
+
+SSE 事件类型：
+
+| 事件 | 含义 |
+|---|---|
+| `token` | 正文增量 |
+| `citation` | 答案真正引用过的来源（含条款号、页码） |
+| `reset` | 丢弃已输出正文，前端需清空当前气泡 |
+| `notice` | 提示信息（未标注出处 / 生成失败 / 未命中），不替换正文 |
+| `done` | 本轮结束，回答已入库 |
+
+## 快速开始
+
+### 前置要求
+
+- Python 3.11+ / Node.js 20+
+- 一个 OpenAI 兼容的 LLM API Key（默认 DeepSeek）
+
+### 本地开发
+
+```bash
+# 1. 配置环境变量
+cp .env.example .env
+# 编辑 .env：填入 LLM_API_KEY，按需修改 CAMPUS_NAME / CONTACT_PHONE
+
+# 2. 后端
+cd backend && pip install -r requirements.txt
+uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+# 3. 前端
+cd frontend && npm install
+npm run dev
+```
+
+访问 `http://localhost:3000`，默认管理员 `admin / 123456`。
+
+### 导入示例教务资料
+
+示例数据包含三份带条款编号的文档：学籍管理规定、选课管理办法、毕业与学位授予实施细则。
+
+```bash
+# 登录拿 token
+TOKEN=$(curl -s -X POST http://localhost:8000/api/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"123456"}' \
+  | python -c "import sys,json;print(json.load(sys.stdin)['access_token'])")
+
+# 批量导入
+curl -X POST http://localhost:8000/api/v1/admin/knowledge/import \
+  -H "Authorization: Bearer $TOKEN" \
+  -F "file=@data/sample_regulations.json"
+```
+
+然后可以问：「重修怎么报名」「一学期最多能选多少学分」「转专业需要什么条件」。
+
+### Docker Compose
+
+```bash
+docker-compose up -d      # postgres / redis / chromadb / backend / celery / frontend / nginx
+```
+
+compose 里已打开 `ASYNC_INDEX_ENABLED=true`，上传后由 `celery-worker` 建索引；
+API 与 worker 通过 `knowledge_vectors` 卷共享同一个向量目录（否则 worker 写入的向量 API 读不到）。
+
+### 开启异步索引（本地）
+
+```bash
+# 终端 1：API
+ASYNC_INDEX_ENABLED=true uvicorn app.main:app --port 8000
+
+# 终端 2：worker（需本机 Redis）
+cd backend && celery -A tasks.celery_app worker --loglevel=info --concurrency=2
+```
+
+上传接口会立即返回 `status=pending`，作品列表里可看到「待索引 → 索引中 → 已索引」，
+失败则显示「索引失败」与原因，可点重建索引重试。
+
+## API 概览
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/v1/auth/register` | 注册（默认学生角色） |
+| POST | `/api/v1/auth/login` | 登录（返回 access + refresh） |
+| POST | `/api/v1/auth/refresh` | 刷新 Token |
+| GET | `/api/v1/auth/me` | 当前用户与角色 |
+| POST | `/api/v1/sessions` | 创建会话 |
+| GET | `/api/v1/sessions` | 会话列表 |
+| GET | `/api/v1/sessions/{id}/messages` | 历史消息 |
+| POST | `/api/v1/chat/{session_id}` | 提问（SSE 流式，可带 `doc_type` / `grade` 过滤） |
+| GET | `/api/v1/admin/knowledge` | 资料列表（管理员/教务人员） |
+| POST | `/api/v1/admin/knowledge` | 手动录入（管理员/教务人员） |
+| POST | `/api/v1/admin/knowledge/import` | JSON 批量导入（管理员/教务人员） |
+| POST | `/api/v1/admin/knowledge/upload` | 上传 PDF/DOCX/MD/TXT（管理员/教务人员） |
+| POST | `/api/v1/admin/knowledge/{id}/reindex` | 重建索引 / 失败重试（管理员/教务人员） |
+| GET | `/api/v1/admin/users` | 用户列表（仅管理员） |
+| PATCH | `/api/v1/admin/users/{id}/role` | 修改角色（仅管理员，不能改自己） |
+
+完整文档：`docs/api.md`；改造方案：`docs/campus-qa-plan.md`。
+
+## 测试
+
+```bash
+cd backend && pytest
+```
+
+当前 **312 个用例**，覆盖认证与 RBAC、会话、知识库、条款切分、引用校验、文档解析、Embedding、重排、意图路由、记忆、评估、安全、索引一致性（冷启动 / 跨进程刷新 / 老库迁移）与 Celery 索引状态机。测试使用独立 SQLite 文件，可反复运行。
+
+## 配置项
+
+| 环境变量 | 说明 | 默认值 |
+|---|---|---|
+| `LLM_API_KEY` | LLM API Key | 必填 |
+| `LLM_BASE_URL` | API 地址 | `https://api.deepseek.com/v1` |
+| `LLM_MODEL` | 模型名 | `deepseek-chat` |
+| `EMBEDDING_API_KEY` | 留空则用本地 TF-IDF | 空 |
+| `CAMPUS_NAME` | 学校名称（拒答话术） | `示范大学` |
+| `CONTACT_PHONE` | 教务处电话（拒答话术） | 占位值 |
+| `DATABASE_URL` | 数据库 | SQLite |
+| `SECRET_KEY` | JWT 签名密钥 | 必改 |
+| `ASYNC_INDEX_ENABLED` | 上传走 Celery 后台索引 | `false` |
+| `INDEX_VERSION_TTL` | BM25 版本检查间隔（秒） | `5` |
+| `CHROMA_PERSIST_PATH` | 向量库持久化目录（Docker 下 API 与 worker 需共享） | `./chroma_data` |
+
+## 已知边界
+
+- **不支持扫描件 PDF**：PyPDF2 只能提取文本层，扫描件需先 OCR 再上传（未引入视觉模型，避免增加依赖）
+- **个人成绩/学分查询未实现**：当前只做政策问答；`data_query` 意图与 `student_courses` 表在路线图 P3
+- **BM25 仍是内存索引**：通过版本号 + 全量重建保证一致性，规模到十万级 chunk 时重建开销会变明显，届时应换独立检索引擎
+- **异步索引需要 Redis**：`ASYNC_INDEX_ENABLED=true` 时若 broker 不可用，会记一条 warning 并退回同步索引
+- **表结构变更用手写迁移表**：`core/database.py` 的 `_ADDED_COLUMNS` 只在启动时补列，不做回滚/复杂变更，生产应换 Alembic
+- 示例文档为虚构内容，仅用于演示
+
+## 路线图
+
+| 阶段 | 状态 |
+|---|---|
+| P1 可追责问答内核（条款切分 / 引用校验 / 拒答 / 真流式） | 已完成 |
+| P2 平台化（RBAC 三角色 / Celery 异步索引 / 索引一致性 / 元数据过滤） | 已完成 |
+| P2+ Redis 答案缓存（相同问题的检索结果缓存） | 待做 |
+| P3 个人数据（学号绑定 / 成绩导入 / data_query 节点） | 待做 |
+
+## 许可证
+
+MIT

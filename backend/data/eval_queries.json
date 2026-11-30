@@ -1,0 +1,62 @@
+[
+  {
+    "query": "重修怎么报名",
+    "relevant_titles": ["示范大学本科生学籍管理规定", "示范大学本科生选课管理办法"],
+    "expected_keywords": ["重修", "补考"],
+    "category": "考试与重修"
+  },
+  {
+    "query": "一学期最多能选多少学分",
+    "relevant_titles": ["示范大学本科生选课管理办法"],
+    "expected_keywords": ["30 学分", "学分"],
+    "category": "选课规则"
+  },
+  {
+    "query": "考试挂科了还能拿到学位吗",
+    "relevant_titles": ["示范大学本科毕业与学位授予实施细则"],
+    "expected_keywords": ["学位", "绩点", "补考"],
+    "category": "毕业与学位"
+  },
+  {
+    "query": "缓考需要什么条件",
+    "relevant_titles": ["示范大学本科生学籍管理规定"],
+    "expected_keywords": ["缓考", "申请", "教务处"],
+    "category": "考试与重修"
+  },
+  {
+    "query": "休学最多可以休多久",
+    "relevant_titles": ["示范大学本科生学籍管理规定"],
+    "expected_keywords": ["休学", "两年"],
+    "category": "学籍异动"
+  },
+  {
+    "query": "毕业需要修满多少学分",
+    "relevant_titles": ["示范大学本科毕业与学位授予实施细则"],
+    "expected_keywords": ["160", "学分", "必修课"],
+    "category": "毕业与学位"
+  },
+  {
+    "query": "什么时候开始选课",
+    "relevant_titles": ["示范大学本科生选课管理办法"],
+    "expected_keywords": ["选课", "预选", "教学日历"],
+    "category": "选课规则"
+  },
+  {
+    "query": "选课结束后还能退课吗",
+    "relevant_titles": ["示范大学本科生选课管理办法"],
+    "expected_keywords": ["退课", "两周"],
+    "category": "选课规则"
+  },
+  {
+    "query": "转专业需要什么条件",
+    "relevant_titles": ["示范大学本科生学籍管理规定"],
+    "expected_keywords": ["转专业", "一年级"],
+    "category": "学籍异动"
+  },
+  {
+    "query": "毕业论文答辩没过怎么办",
+    "relevant_titles": ["示范大学本科毕业与学位授予实施细则"],
+    "expected_keywords": ["答辩", "一年", "结业"],
+    "category": "毕业与学位"
+  }
+]

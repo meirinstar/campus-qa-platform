@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="400" viewBox="0 0 1600 400" role="img" aria-label="RAG Ecommerce - 电商智能客服问答系统">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1220"/>
+      <stop offset="55%" stop-color="#141e3a"/>
+      <stop offset="100%" stop-color="#2a2a6b"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#22d3ee"/>
+      <stop offset="100%" stop-color="#818cf8"/>
+    </linearGradient>
+    <linearGradient id="accent2" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#34d399"/>
+      <stop offset="100%" stop-color="#22d3ee"/>
+    </linearGradient>
+    <pattern id="dots" width="36" height="36" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.4" fill="rgba(255,255,255,0.07)"/>
+    </pattern>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="28" result="b"/>
+      <feMerge><feMergeNode in="b"/></feMerge>
+    </filter>
+  </defs>
+
+  <rect width="1600" height="400" fill="url(#bg)"/>
+  <rect width="1600" height="400" fill="url(#dots)"/>
+
+  <!-- 光晕装饰 -->
+  <circle cx="200" cy="360" r="190" fill="rgba(34,211,238,0.12)" filter="url(#glow)"/>
+  <circle cx="1420" cy="60" r="210" fill="rgba(129,140,248,0.16)" filter="url(#glow)"/>
+
+  <!-- 左侧：对话气泡示意 -->
+  <g opacity="0.9">
+    <path d="M96 96 h210 a14 14 0 0 1 14 14 v52 a14 14 0 0 1 -14 14 h-150 l-26 24 v-24 h-34 a14 14 0 0 1 -14 -14 v-52 a14 14 0 0 1 14 -14 z"
+          fill="rgba(255,255,255,0.10)" stroke="rgba(148,163,184,0.45)" stroke-width="2"/>
+    <circle cx="136" cy="133" r="7" fill="#22d3ee"/>
+    <circle cx="166" cy="133" r="7" fill="#22d3ee" opacity="0.65"/>
+    <circle cx="196" cy="133" r="7" fill="#22d3ee" opacity="0.35"/>
+    <rect x="136" y="158" width="108" height="10" rx="5" fill="rgba(148,163,184,0.55)"/>
+    <rect x="136" y="178" width="72" height="10" rx="5" fill="rgba(148,163,184,0.35)"/>
+
+    <path d="M120 268 h190 a14 14 0 0 1 14 14 v48 a14 14 0 0 1 -14 14 h-58 l22 22 -4 -22 h-150 a14 14 0 0 1 -14 -14 v-48 a14 14 0 0 1 14 -14 z"
+          fill="rgba(129,140,248,0.16)" stroke="rgba(129,140,248,0.55)" stroke-width="2"/>
+    <rect x="144" y="300" width="140" height="10" rx="5" fill="rgba(199,210,254,0.7)"/>
+    <rect x="144" y="320" width="98" height="10" rx="5" fill="rgba(199,210,254,0.45)"/>
+  </g>
+
+  <!-- 右侧：数据库 → 检索 → 回答 示意 -->
+  <g opacity="0.9">
+    <!-- 数据库 -->
+    <ellipse cx="1348" cy="148" rx="34" ry="12" fill="rgba(34,211,238,0.20)" stroke="#22d3ee" stroke-width="2"/>
+    <path d="M1314 148 v64 a34 12 0 0 0 68 0 v-64" fill="none" stroke="#22d3ee" stroke-width="2"/>
+    <path d="M1314 168 a34 12 0 0 0 68 0" fill="none" stroke="rgba(34,211,238,0.5)" stroke-width="2"/>
+    <path d="M1314 188 a34 12 0 0 0 68 0" fill="none" stroke="rgba(34,211,238,0.5)" stroke-width="2"/>
+
+    <!-- 箭头 -->
+    <path d="M1396 168 h46" stroke="#94a3b8" stroke-width="3" stroke-linecap="round" marker-end="url(#arrow)"/>
+    <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+      <path d="M0 0 L8 3 L0 6 z" fill="#94a3b8"/>
+    </marker></defs>
+
+    <!-- 文档 -->
+    <path d="M1460 120 h40 a14 14 0 0 1 14 14 v84 a14 14 0 0 1 -14 14 h-52 a14 14 0 0 1 -14 -14 v-70 z"
+          fill="rgba(255,255,255,0.08)" stroke="rgba(148,163,184,0.5)" stroke-width="2"/>
+    <rect x="1476" y="150" width="30" height="8" rx="4" fill="rgba(148,163,184,0.6)"/>
+    <rect x="1476" y="168" width="22" height="8" rx="4" fill="rgba(148,163,184,0.4)"/>
+    <rect x="1476" y="186" width="26" height="8" rx="4" fill="rgba(148,163,184,0.4)"/>
+
+    <!-- 回答气泡 -->
+    <path d="M1408 272 h96 a14 14 0 0 1 14 14 v44 a14 14 0 0 1 -14 14 h-60 l18 20 -4 -20 h-50 a14 14 0 0 1 -14 -14 v-44 a14 14 0 0 1 14 -14 z"
+          fill="rgba(52,211,153,0.15)" stroke="rgba(52,211,153,0.6)" stroke-width="2"/>
+    <rect x="1424" y="298" width="56" height="9" rx="4.5" fill="rgba(167,243,208,0.75)"/>
+    <rect x="1424" y="316" width="38" height="9" rx="4.5" fill="rgba(167,243,208,0.5)"/>
+  </g>
+
+  <!-- 中央标题 -->
+  <text x="800" y="178" text-anchor="middle" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="64" font-weight="700" fill="#ffffff" letter-spacing="1">
+    RAG Ecommerce
+  </text>
+  <rect x="600" y="200" width="400" height="6" rx="3" fill="url(#accent)"/>
+
+  <text x="800" y="252" text-anchor="middle" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="26" fill="#cbd5e1" letter-spacing="2">
+    电商智能客服问答系统 · RAG-Powered AI Customer Service
+  </text>
+
+  <!-- 技术标签 -->
+  <g font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="15" font-weight="600">
+    <g>
+      <rect x="430" y="290" width="128" height="34" rx="17" fill="rgba(34,211,238,0.14)" stroke="rgba(34,211,238,0.5)" stroke-width="1.5"/>
+      <text x="494" y="313" text-anchor="middle" fill="#67e8f9">FastAPI</text>
+    </g>
+    <g>
+      <rect x="576" y="290" width="128" height="34" rx="17" fill="rgba(129,140,248,0.14)" stroke="rgba(129,140,248,0.5)" stroke-width="1.5"/>
+      <text x="640" y="313" text-anchor="middle" fill="#a5b4fc">Next.js</text>
+    </g>
+    <g>
+      <rect x="722" y="290" width="156" height="34" rx="17" fill="rgba(52,211,153,0.14)" stroke="rgba(52,211,153,0.5)" stroke-width="1.5"/>
+      <text x="800" y="313" text-anchor="middle" fill="#6ee7b7">LangGraph</text>
+    </g>
+    <g>
+      <rect x="896" y="290" width="150" height="34" rx="17" fill="rgba(251,191,36,0.14)" stroke="rgba(251,191,36,0.5)" stroke-width="1.5"/>
+      <text x="971" y="313" text-anchor="middle" fill="#fcd34d">ChromaDB</text>
+    </g>
+    <g>
+      <rect x="1064" y="290" width="122" height="34" rx="17" fill="rgba(244,114,182,0.14)" stroke="rgba(244,114,182,0.5)" stroke-width="1.5"/>
+      <text x="1125" y="313" text-anchor="middle" fill="#f9a8d4">Docker</text>
+    </g>
+  </g>
+</svg>

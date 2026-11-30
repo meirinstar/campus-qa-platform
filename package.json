@@ -1,0 +1,27 @@
+{
+  "name": "rag-ecommerce",
+  "version": "1.0.0",
+  "description": "基于 RAG（Retrieval-Augmented Generation）技术的电商商品知识库智能问答系统。支持自然语言提问，系统从知识库中检索相关商品信息，由 LLM 生成准确、有引用的回答。",
+  "main": "create-ppt.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git@gitee.com:yamjin/ragzhinengkefu.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "pptxgenjs": "^4.0.1",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "react-icons": "^5.7.0",
+    "sharp": "^0.35.3"
+  }
+}
