@@ -14,6 +14,9 @@
 /chat         聊天模块    — SSE 流式问答、历史消息（支持 doc_type/grade 过滤）
 /admin/knowledge  知识库  — CRUD、批量导入、上传、重建索引（管理员/教务人员）
 /admin/users      用户    — 用户列表、修改角色（仅管理员）
+/students         我的学业 — 绑定学号、成绩单、学分/绩点（学生本人）
+/admin/students   学业数据 — 代绑定、成绩导入、汇总查看（管理员/教务人员）
+/admin/credit-requirements 学分要求 — 导入/查看培养方案学分构成（管理员/教务人员）
 /health       健康检查    — 无需认证
 ```
 
@@ -290,7 +293,15 @@ data: {"type":"notice","level":"info","message":"本条回答未标注条款出�
 data: {"type":"notice","level":"info","message":"知识库未命中相关条款"}
 data: {"type":"token","content":"这个问题我在现有教务资料里没有找到明确规定，不敢凭印象回答…"}
 data: {"type":"done"}
+
+// 个人数据类问题（如「我还差多少学分」）：查成绩库后模板作答，不产生 citation
+data: {"type":"token","content":"你已修 13 学分，2024 级计算机科学与技术培养方案要求 135 学分，还差 122 学分。"}
+data: {"type":"done"}
 ```
+
+> **两类问题走不同链路**：意图路由会把「我还差多少学分」判为 `query`，直接查成绩库并用模板拼答案 ——
+> 数字不经过 LLM，因此不会有 `citation` 事件；而「毕业需要多少学分」属于政策问题，走检索并要求引用。
+> 未绑定学号时会先返回 `notice`（level=info），正文给出绑定引导。
 
 > **引用不是最先返回的**：正文走真流式（首字延迟约 1-1.5s），`citation` 在生成结束、`[n]` 逐个复核通过后才下发。一旦发现越界编号立刻发 `reset`，前端丢弃已渲染内容，避免错误答案停留在界面上 —— 教务场景里「说了但没依据」比「说不知道」更危险。
 
@@ -495,6 +506,146 @@ curl -X POST http://localhost:8000/api/v1/admin/knowledge/upload \
 
 - **认证**：需要（管理员/教务人员）
 - **用途**：按标题模糊搜索（`ILIKE %keyword%`）
+
+---
+
+## 学业模块 `/students`（学生本人）
+
+> 只能访问自己的数据，`user_id` 由 token 决定，接口不接受他人 ID。
+> 绑定与成绩导入说明：学生自助接口**只读**成绩；成绩写入走教务侧，避免「我的绩点」被自己改。
+
+### GET `/students/me/profile` — 学籍绑定状态
+
+```json
+// 未绑定
+{"bound": false, "student_no": "", "major": "", "grade_year": ""}
+
+// 已绑定
+{"bound": true, "student_no": "2024010101", "major": "计算机科学与技术", "grade_year": "2024"}
+```
+
+### PUT `/students/me/profile` — 绑定/更新学号
+
+```json
+{
+  "student_no": "2024010101",   // 6-20 位数字
+  "major": "计算机科学与技术",
+  "grade_year": "2024"          // 4 位年份
+}
+```
+
+| 状态码 | 场景 |
+|---|---|
+| 200 | 绑定成功，返回最新绑定信息 |
+| 400 | 学号/年级格式不合法 |
+| 409 | 学号已被其他账号绑定 |
+
+> 演示环境允许学生自助绑定，只保证学号唯一；生产环境应改为对接学校统一身份认证校验归属。
+
+### GET `/students/me/courses` — 成绩单
+
+```json
+[
+  {
+    "id": "9f1c...",
+    "course_code": "MATH101",
+    "course_name": "高等数学",
+    "credits": 6.0,
+    "score": 78.0,
+    "grade_point": 3.0,
+    "module": "必修",
+    "semester": "2024-2025-1",
+    "is_retake": false
+  }
+]
+```
+
+### GET `/students/me/credits` — 学分与绩点汇总
+
+```json
+{
+  "bound": true,
+  "major": "计算机科学与技术",
+  "grade_year": "2024",
+  "course_count": 11,
+  "earned_credits": 41.0,          // 成绩 >= 60 的学分（每门课取最高一次）
+  "attempted_credits": 45.0,
+  "gpa": 3.05,                     // 学分加权，4.0 制
+  "by_module": {"必修": 27.0, "通识选修": 6.0, "专业选修": 3.0},
+  "required_by_module": {"必修": 115.0, "专业选修": 30.0, "通识选修": 20.0},
+  "required_total": 165.0,
+  "gap_credits": 124.0,
+  "failed_courses": [{"course_name": "计算机组成原理", "score": 58.0, "credits": 4.0, "semester": "2024-2025-2"}]
+}
+```
+
+> 没维护学分要求时，`required_total` / `gap_credits` 为 `null`，只报已修构成，不编造差额。
+> 未绑定学号时返回 `{"bound": false, ...}`（不返 404，前端据此引导绑定）。
+
+---
+
+## 教务-学业数据 `/admin/students`（管理员/教务人员）
+
+### PUT `/admin/students/{user_id}/profile` — 代学生绑定
+
+请求体与 `PUT /students/me/profile` 相同。用户不存在返回 404。
+
+### POST `/admin/students/{user_id}/courses/import` — 导入成绩
+
+- **Content-Type**：`multipart/form-data`
+- **参数**：`file`（CSV 或 JSON）、`replace`（query，默认 `false`）
+
+CSV 支持中英文表头，按顺序识别：
+
+```csv
+课程代码,课程名称,学分,成绩,学期,模块,重修
+MATH101,高等数学,6,78,2024-2025-1,必修,否
+MATH102,线性代数,3,72,2024-2025-2,必修,是
+```
+
+- 成绩支持百分制或等级制（优秀/良好/中等/及格/不合格）
+- 模块归一为 `必修 / 专业选修 / 通识选修`
+- 唯一键 `(user_id, semester, course_name)`：重复导入是更新，不会堆重复行
+- `replace=true` 先清空该学生全部成绩再写入（教务系统整表导出时用）
+- 缺课程名的行会被跳过，不让单行脏数据拖垮整批
+
+```json
+{"total": 12, "inserted": 10, "updated": 2, "student_no": "2024010101"}
+```
+
+| 状态码 | 场景 |
+|---|---|
+| 400 | 文件为空 / 解析失败 / 没有有效行 |
+| 403 | 学生角色调用 |
+| 404 | 目标用户不存在 |
+
+### GET `/admin/students/{user_id}/summary` — 查看学生汇总
+
+返回结构同 `GET /students/me/credits`。
+
+### DELETE `/admin/students/{user_id}/courses` — 清空成绩
+
+导入出错时使用，返回 `{"deleted": true}`。
+
+---
+
+## 学分要求 `/admin/credit-requirements`（管理员/教务人员）
+
+### POST `/admin/credit-requirements/import` — 导入培养方案学分要求
+
+```json
+[
+  {"major": "计算机科学与技术", "grade_year": "2024", "module": "必修", "required_credits": 115},
+  {"major": "计算机科学与技术", "grade_year": "2024", "module": "专业选修", "required_credits": 30},
+  {"major": "计算机科学与技术", "grade_year": "2024", "module": "通识选修", "required_credits": 20}
+]
+```
+
+按 `专业 + 年级 + 模块` 覆盖写入，返回 `{"saved": 3}`。`module` 不在三档内返回 400。
+
+### GET `/admin/credit-requirements` — 查看已维护的要求
+
+支持 `?major=计算机科学与技术&grade_year=2024` 过滤。
 
 ---
 

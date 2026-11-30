@@ -78,6 +78,7 @@ async def chat(
                 req.question,
                 chat_history[:-1],  # 排除刚保存的消息
                 filters=build_filters(req.doc_type, req.grade),
+                user_id=user.id,   # 个人数据类问题需要知道"我是谁"
             ):
                 if not isinstance(chunk, dict):
                     continue

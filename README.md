@@ -44,6 +44,7 @@
 | **异步索引** | 上传立即返回 `status=pending`，Celery worker 后台索引；broker 不可用时自动退回同步，不会因基础设施缺失导致上传失败 |
 | **索引一致性** | BM25 是内存结构，用向量库 metadata 存版本号，跨进程/重启后自动重建，避免混合检索静默退化为纯向量检索 |
 | **元数据过滤** | 资料按 `doc_type`（规章/培养方案/通知/FAQ）与 `grade_years`（适用年级）打标，检索时按学生年级收窄范围 |
+| **个人数据查询** | 「我还差多少学分」走 `data_query` 意图：查成绩库 + 模板表达，**不经过 LLM**，数字不会被改写 |
 
 ## 问答管线
 
@@ -51,6 +52,7 @@
 学生提问
   ↓
 [状态图] analyze → route ─┬─ chat        → 直接对话（不检索）
+                          ├─ query       → 查成绩库 → 模板回答（不经 LLM）
                           └─ search      → 混合检索 → 重排 → 低分过滤
                                               ↓
                                     证据就绪（filtered_docs）
@@ -117,6 +119,28 @@ curl -X POST http://localhost:8000/api/v1/admin/knowledge/import \
 
 然后可以问：「重修怎么报名」「一学期最多能选多少学分」「转专业需要什么条件」。
 
+### 绑定学号并导入成绩（个人数据查询）
+
+「我还差多少学分」这类问题答不了检索，需要结构化数据。先绑定学籍，再由教务导入成绩：
+
+```bash
+# 1. 学生本人绑定（也可由教务代绑定）；user_id 从 /api/v1/auth/me 取
+curl -X PUT http://localhost:8000/api/v1/students/me/profile \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"student_no":"2024010101","major":"计算机科学与技术","grade_year":"2024"}'
+
+# 2. 教务导入成绩（CSV / JSON，示例见 data/sample_courses.csv）
+curl -X POST http://localhost:8000/api/v1/admin/students/<user_id>/courses/import \
+  -H "Authorization: Bearer $TOKEN" -F "file=@data/sample_courses.csv"
+
+# 3. 导入培养方案的学分要求（按 专业+年级+模块）
+curl -X POST http://localhost:8000/api/v1/admin/credit-requirements/import \
+  -H "Authorization: Bearer $TOKEN" -F "file=@data/sample_credit_requirements.json"
+```
+
+之后问「我还差多少学分」「我高数考了多少分」，回答来自成绩库、不带条款引用。
+前端「我的学业」页可查看绑定状态、模块学分进度与成绩单。
+
 ### Docker Compose
 
 ```bash
@@ -158,6 +182,14 @@ cd backend && celery -A tasks.celery_app worker --loglevel=info --concurrency=2
 | POST | `/api/v1/admin/knowledge/{id}/reindex` | 重建索引 / 失败重试（管理员/教务人员） |
 | GET | `/api/v1/admin/users` | 用户列表（仅管理员） |
 | PATCH | `/api/v1/admin/users/{id}/role` | 修改角色（仅管理员，不能改自己） |
+| GET/PUT | `/api/v1/students/me/profile` | 我的学籍绑定状态 / 绑定学号 |
+| GET | `/api/v1/students/me/courses` | 我的成绩单 |
+| GET | `/api/v1/students/me/credits` | 我的学分与绩点汇总 |
+| PUT | `/api/v1/admin/students/{id}/profile` | 代学生绑定学籍（管理员/教务人员） |
+| POST | `/api/v1/admin/students/{id}/courses/import` | 导入成绩 CSV/JSON（管理员/教务人员） |
+| GET | `/api/v1/admin/students/{id}/summary` | 查看某学生学分汇总（管理员/教务人员） |
+| DELETE | `/api/v1/admin/students/{id}/courses` | 清空成绩（管理员/教务人员） |
+| POST | `/api/v1/admin/credit-requirements/import` | 导入学分要求（管理员/教务人员） |
 
 完整文档：`docs/api.md`；改造方案：`docs/campus-qa-plan.md`。
 
@@ -167,7 +199,7 @@ cd backend && celery -A tasks.celery_app worker --loglevel=info --concurrency=2
 cd backend && pytest
 ```
 
-当前 **312 个用例**，覆盖认证与 RBAC、会话、知识库、条款切分、引用校验、文档解析、Embedding、重排、意图路由、记忆、评估、安全、索引一致性（冷启动 / 跨进程刷新 / 老库迁移）与 Celery 索引状态机。测试使用独立 SQLite 文件，可反复运行。
+当前 **375 个用例**，覆盖认证与 RBAC、会话、知识库、条款切分、引用校验、文档解析、Embedding、重排、意图路由（含 data_query 分流）、记忆、评估、安全、索引一致性（冷启动 / 跨进程刷新 / 老库迁移）、Celery 索引状态机，以及学业数据（绑定 / 成绩导入 / 学分绩点统计）。测试使用独立 SQLite 文件，可反复运行。
 
 ## 配置项
 
@@ -187,8 +219,10 @@ cd backend && pytest
 
 ## 已知边界
 
+- **学号绑定未对接统一身份认证**：演示环境学生可自助绑定，只保证「学号唯一」；生产应由学校身份认证校验学号归属
+- **成绩靠导入**：不直连教务系统，由教务导出 CSV/JSON 后上传；导入按「学期 + 课程名」覆盖，可反复执行
+- **绩点是通用 4.0 分段**：各校分段不同，需按本校规则替换 `student_service._GRADE_POINT_TABLE`
 - **不支持扫描件 PDF**：PyPDF2 只能提取文本层，扫描件需先 OCR 再上传（未引入视觉模型，避免增加依赖）
-- **个人成绩/学分查询未实现**：当前只做政策问答；`data_query` 意图与 `student_courses` 表在路线图 P3
 - **BM25 仍是内存索引**：通过版本号 + 全量重建保证一致性，规模到十万级 chunk 时重建开销会变明显，届时应换独立检索引擎
 - **异步索引需要 Redis**：`ASYNC_INDEX_ENABLED=true` 时若 broker 不可用，会记一条 warning 并退回同步索引
 - **表结构变更用手写迁移表**：`core/database.py` 的 `_ADDED_COLUMNS` 只在启动时补列，不做回滚/复杂变更，生产应换 Alembic
@@ -200,8 +234,9 @@ cd backend && pytest
 |---|---|
 | P1 可追责问答内核（条款切分 / 引用校验 / 拒答 / 真流式） | 已完成 |
 | P2 平台化（RBAC 三角色 / Celery 异步索引 / 索引一致性 / 元数据过滤） | 已完成 |
+| P3 个人数据（学号绑定 / 成绩导入 / `data_query` 意图） | 已完成 |
 | P2+ Redis 答案缓存（相同问题的检索结果缓存） | 待做 |
-| P3 个人数据（学号绑定 / 成绩导入 / data_query 节点） | 待做 |
+| P4 对接教务系统实时数据（替代 CSV 导入） | 待做 |
 
 ## 许可证
 

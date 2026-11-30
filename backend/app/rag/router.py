@@ -5,9 +5,15 @@
 1. 规则引擎（快速、零成本）：匹配已知的闲聊/问候/功能询问模式
 2. LLM 路由（精准、有成本）：对于规则无法判断的模糊问题，调用 LLM 分类
 
-输出两种决策：
+输出三种决策：
 - "search"  → 进入 RAG 检索管线（查知识库）
+- "query"   → 个人数据查询（成绩、学分、绩点），走数据库而不是知识库
 - "chat"    → 进入直接聊天（不查知识库，自由对话）
+
+为什么 query 要单独一类：
+「我还差多少学分」和「毕业需要多少学分」看起来都含"学分"，但前者要查这个学生的成绩单，
+后者要查培养方案。混在一起会出现「检索到培养方案，然后用它回答某个人的进度」这类错误——
+数据类问题必须走结构化查询，且答案里的数字不能经过 LLM 复述。
 
 为什么不用 LangChain Agent？
 - 当前阶段只需要「意图分类」这一个 Agent 决策，不需要完整 Tool Calling 框架
@@ -25,6 +31,7 @@ logger = logging.getLogger(__name__)
 
 class Intent(str, Enum):
     SEARCH = "search"   # 需要检索知识库
+    QUERY = "query"     # 个人数据查询（成绩/学分/绩点）
     CHAT = "chat"       # 直接聊天，不需要检索
 
 
@@ -76,6 +83,39 @@ _CHAT_REGEX = [re.compile(p, re.IGNORECASE) for p in _CHAT_PATTERNS]
 _SEARCH_REGEX = [re.compile(p, re.IGNORECASE) for p in _SEARCH_SIGNALS]
 
 
+# ============================================================
+# 个人数据查询（data_query）— 三个条件同时成立才判定
+# ============================================================
+
+# 1. 指向本人
+_QUERY_PERSONAL = re.compile(r'(我|本人|自己|咱)')
+# 2. 问的是可结构化的数据字段
+_QUERY_FIELD = re.compile(
+    r'(学分|绩点|gpa|成绩|分数|多少分|挂了几|挂科|不及格|重修过|还差|修满|进度)',
+    re.IGNORECASE,
+)
+# 3. 排除「怎么办/什么条件」这类要查规定的问法
+_QUERY_PROCEDURE = re.compile(
+    r'(怎么|如何|流程|条件|规定|政策|材料|申请|办理|要求是|需要什么|能不能|可不可以)'
+)
+# 隐含本人的省略问法：「还差多少学分」「绩点够 2.0 吗」
+_QUERY_ELLIPSIS = re.compile(r'(还差|差多少|够不够|够\s*2\.0)')
+
+
+def _looks_like_personal_data(question: str) -> bool:
+    """判断是否在问「我的」成绩/学分/绩点
+
+    注意顺序：先排除流程类问法，再判数据类。
+    「我挂科了怎么办」含"挂科"但属于政策咨询，必须走检索。
+    """
+    if _QUERY_PROCEDURE.search(question):
+        return False
+    if not _QUERY_FIELD.search(question):
+        return False
+    return bool(_QUERY_PERSONAL.search(question) or _QUERY_ELLIPSIS.search(question))
+
+
+
 def rule_based_route(question: str) -> Optional[Intent]:
     """
     基于规则的意图判断
@@ -93,18 +133,23 @@ def rule_based_route(question: str) -> Optional[Intent]:
             logger.debug(f"规则匹配 → 闲聊: {question[:50]}")
             return Intent.CHAT
 
-    # 2. 再检查知识库信号（搜索意图明确）
+    # 2. 个人数据查询（优先级高于检索：两类问题都含"学分/成绩"）
+    if _looks_like_personal_data(question):
+        logger.debug(f"规则匹配 → 个人数据: {question[:50]}")
+        return Intent.QUERY
+
+    # 3. 再检查知识库信号（搜索意图明确）
     for regex in _SEARCH_REGEX:
         if regex.search(question):
             logger.debug(f"规则匹配 → 检索: {question[:50]}")
             return Intent.SEARCH
 
-    # 3. 极短且无实义的单字/双字 → 闲聊。稍长的让 LLM 判断
+    # 4. 极短且无实义的单字/双字 → 闲聊。稍长的让 LLM 判断
     if len(question) < 3:
         logger.debug(f"极短输入 → 闲聊: {question[:50]}")
         return Intent.CHAT
 
-    # 4. 包含问号的问题大概率需要检索
+    # 5. 包含问号的问题大概率需要检索
     if '?' in question or '？' in question:
         if len(question) > 10:
             logger.debug(f"带问号长问题 → 检索: {question[:50]}")
@@ -120,12 +165,14 @@ def rule_based_route(question: str) -> Optional[Intent]:
 
 _ROUTER_PROMPT = """你是一个问题分类器。判断学生的问题属于哪一类：
 
-1. "search" — 需要查询教务资料才能回答。任何涉及具体规定、流程、时间、学分要求的问题都应归为 search。
-   例如：选课时间、重修报名、学分要求、转专业条件、奖学金评定、毕业审核等
-2. "chat"   — 纯粹的闲聊社交，不需要任何资料就能回答。
+1. "query"  — 询问**本人**的成绩、学分、绩点等具体数据。
+   例如：我还差多少学分、我绩点多少、我高数考了多少分、我挂了几门
+2. "search" — 需要查询教务规定、流程、条件才能回答（不针对某个人的具体数据）。
+   例如：选课时间、重修怎么报名、毕业需要多少学分、转专业条件、奖学金评定
+3. "chat"   — 纯粹的闲聊社交，不需要任何资料就能回答。
    例如：问候、感谢、告别、问AI是谁、语气词
 
-只回复一个词：search 或 chat。不要回复其他内容。
+只回复一个词：query、search 或 chat。不要回复其他内容。
 
 学生问题：{question}
 
@@ -159,7 +206,9 @@ async def llm_based_route(question: str) -> Intent:
         result = response.choices[0].message.content.strip().lower()
         logger.debug(f"LLM 路由结果: {result} | 问题: {question[:80]}")
 
-        if "search" in result:
+        if "query" in result:
+            return Intent.QUERY
+        elif "search" in result:
             return Intent.SEARCH
         elif "chat" in result:
             return Intent.CHAT

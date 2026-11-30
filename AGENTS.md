@@ -49,6 +49,7 @@ api/v1/          # HTTP 路由层 — 只做参数校验和响应，逻辑委托
   chat.py        #   SSE 流式问答（核心接口，支持 doc_type/grade 过滤）
   knowledge.py   #   知识库管理（admin/teacher）
   users.py       #   用户与角色管理（仅 admin）
+  students.py    #   我的学业（学生自助）+ 成绩/学分要求导入（admin/teacher）
 services/        # 业务逻辑层 — 无 HTTP 依赖，可被 API 和 Celery 复用
   auth_service.py
   chat_service.py        #   含会话归属校验 session_belongs_to
@@ -56,14 +57,16 @@ services/        # 业务逻辑层 — 无 HTTP 依赖，可被 API 和 Celery �
   memory_service.py      #   Token 感知历史窗口 + 规则化摘要
   document_parser.py     #   PDF/DOCX/MD/TXT 解析与清洗
   evaluation_service.py  #   检索与回答指标（规则化，不调 LLM）
-models/          # SQLAlchemy ORM（User, Session, Message, KnowledgeDoc）
+  student_service.py     #   学籍绑定、成绩导入、绩点换算、学分统计、模板化回答
+models/          # SQLAlchemy ORM（User, Session, Message, KnowledgeDoc,
+                 #                   StudentProfile, CourseRecord, CreditRequirement）
 rag/             # RAG 管线核心
   graph.py       #   LangGraph 状态图：evidence_graph（决策+检索）+ 流式生成
   retriever.py   #   混合检索（ChromaDB + BM25 + RRF）、元数据过滤、索引版本同步
   embeddings.py  #   向量化（API → 字符 n-gram 哈希 → 简单哈希 三级降级）
   reranker.py    #   重排序（启发式关键词重叠）
   generator.py   #   LLM 生成（OpenAI 兼容协议），strict 模式用于校验失败重写
-  router.py      #   意图路由（规则 + LLM 双层）
+  router.py      #   意图路由（规则 + LLM 双层）：search / query / chat 三路
   citation.py    #   引用抽取、校验、来源构建（纯函数）
   prompts.py     #   教务人设、引用规则、拒答话术
 core/            # 基础设施（config, database, redis, security）
@@ -77,6 +80,12 @@ User (role: admin | teacher | student)
   └─(1:*)─ Session ─(1:*)─ Message
                              ├─ role: "user" | "assistant"
                              └─ citations: JSON（答案真正引用到的条款）
+
+StudentProfile (1:1 User) — 学号 / 专业 / 入学年级，学号唯一
+  └─(1:*)─ CourseRecord：课程 / 学分 / 成绩 / 绩点 / 学期 / 模块 / 是否重修
+                           唯一键 (user_id, semester, course_name)，重复导入即更新
+
+CreditRequirement (独立) — 专业 + 年级 + 模块 → 要求学分（来自培养方案）
 
 KnowledgeDoc (独立，不关联用户 — 规章是公共知识)
   ├─ title / content / chunk_count
@@ -92,10 +101,12 @@ KnowledgeDoc (独立，不关联用户 — 规章是公共知识)
 ```
 evidence_graph（ainvoke，只做决策与检索，很快）
 analyze → route ─┬─ chat   → 结束（直接聊聊）
+                 ├─ query  → 结束（个人数据，run_rag 查库后模板作答）
                  └─ search → retrieve → grade ─┬─ 有文档 → 结束（带证据）
                                                 └─ 无文档且重试<2 → rewrite → retrieve
 
 run_rag（流式，API 层消费）
+  query 意图 → 查 student_profiles/course_records → 模板回答（不经 LLM，无引用）
   有无证据 ─┬─ 无 → 拒答话术（带教务处联系方式）
             └─ 有 → 透传 generator 的 token（真流式，增量扫 [n]）
                      └─ 生成结束 → verify_citations
@@ -118,6 +129,11 @@ run_rag（流式，API 层消费）
 11. **索引版本号**：`index_version` 存在 Chroma 集合 metadata，查询前按 TTL(5s) 比对后重建 BM25，解决多进程/重启后 BM25 为空
 12. **异步索引可降级**：Celery broker 不可用时自动退回同步，不因基础设施缺失导致上传失败
 13. **不引入 Alembic**：启动时 `_ADDED_COLUMNS` + `_ensure_schema()` 补列并回填旧数据（SQLite/PG 通用）
+14. **个人数据不经过 LLM**：`data_query`（学分/绩点/单科成绩）直接读 `course_records`，用模板拼回答。
+    理由：数字一旦让模型复述就有被改写风险，而这类答案本来就完全由结构化数据决定；
+    代价是表达不如生成自然，换来的是零幻觉、可单测、毫秒级响应
+15. **成绩只能由教务导入**：学生自助接口只读，写入走 `/admin/students/*`（admin/teacher）；
+    否则「我的绩点」不可信。学号绑定只保证唯一，未接统一身份认证
 
 ## 注意事项
 
@@ -131,11 +147,11 @@ run_rag（流式，API 层消费）
 ## 测试
 
 ```bash
-cd backend && python -m pytest -q      # 312 项通过（273 个测试函数，参数化展开后 312 项）
+cd backend && python -m pytest -q      # 375 项通过（参数化展开后 375 个用例）
 cd frontend && npx tsc --noEmit        # 类型检查
 ```
 
-测试使用独立 SQLite 文件，可反复运行。覆盖：认证、会话归属、知识库接口、条款切分、引用校验、文档解析、Embedding、重排、意图路由、记忆、评估、RBAC、索引一致性、索引任务、老库迁移。
+测试使用独立 SQLite 文件，可反复运行。覆盖：认证、会话归属、知识库接口、条款切分、引用校验、文档解析、Embedding、重排、意图路由（search/query/chat）、记忆、评估、RBAC、索引一致性、索引任务、老库迁移、学业数据（绑定/导入/统计/data_query 回答）。
 
 ## 开发阶段规划
 
@@ -169,7 +185,7 @@ cd frontend && npx tsc --noEmit        # 类型检查
 |------|------|
 | 技术方案文档 (`docs/architecture.md`) | ✅ |
 | API 接口文档 (`docs/api.md`) | ✅ |
-| 单元测试（当前 312 项） | ✅ |
+| 单元测试（当前 375 项） | ✅ |
 | Celery 异步索引任务（含重试） | ✅ |
 | 会话直链功能 (`/chat/[id]` 支持 URL 分享) | ✅ |
 
@@ -216,11 +232,25 @@ cd frontend && npx tsc --noEmit        # 类型检查
 | 老库启动自动补列 | ✅ |
 | 前端：依据列表渲染、reset/notice 事件、角色入口 | ✅ |
 
+### 第八阶段：个人数据（已完成 ✅）
+
+> 目标：让「我还差几个学分」「我高数多少分」这类问题可答，且数字不可被模型改写
+
+| 产出 | 状态 |
+|------|------|
+| 学籍绑定（student_profiles，学号唯一） | ✅ |
+| 成绩记录表 + CSV/JSON 导入（按学期+课程覆盖） | ✅ |
+| 学分要求表（专业+年级+模块） | ✅ |
+| 绩点换算 / 学分汇总（每门课取最高一次） | ✅ |
+| `data_query` 意图三路分流（规则 + LLM 兜底） | ✅ |
+| 个人数据模板作答（不经 LLM，无引用） | ✅ |
+| 学生自助接口 + 教务导入接口（权限隔离） | ✅ |
+| 前端「我的学业」页（绑定、学分进度、成绩单） | ✅ |
+
 ### 下一步（未做）
 
 | 事项 | 说明 |
 |------|------|
 | Redis 答案缓存 | `core/redis_client.py` 已存在但未接线，需真实流量验证收益 |
-| `data_query` 意图 | 「我还差几个学分」类问题纯 RAG 答不了，需身份绑定 + 结构化查询 |
 | 扫描件 OCR | 当前只支持文本型 PDF，未引入视觉模型（有意控制依赖） |
 | 拒答阈值标定 | `grade_documents` 阈值需用标注集扫 0.2–0.5，取代硬编码 0.1 |

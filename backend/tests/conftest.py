@@ -35,7 +35,7 @@ def patch_settings(monkeypatch):
     monkeypatch.setenv("LLM_API_KEY", "test-llm-key")
     monkeypatch.setenv("LLM_BASE_URL", "https://api.test.com/v1")
     monkeypatch.setenv("LLM_MODEL", "test-model")
-    monkeypatch.setenv("EMBEDDING_API_KEY", "")  # 使用本地 TF-IDF
+    monkeypatch.setenv("EMBEDDING_API_KEY", "")  # 使用本地字符 n-gram 哈希向量
     monkeypatch.setenv("EMBEDDING_BASE_URL", "")
     monkeypatch.setenv("ADMIN_USERNAME", "admin")
     monkeypatch.setenv("ADMIN_PASSWORD", "admin123")

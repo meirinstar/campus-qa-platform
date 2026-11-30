@@ -1,0 +1,23 @@
+[
+  {
+    "major": "计算机科学与技术",
+    "grade_year": "2024",
+    "module": "必修",
+    "required_credits": 115,
+    "note": "示范数据，实际以本院培养方案为准"
+  },
+  {
+    "major": "计算机科学与技术",
+    "grade_year": "2024",
+    "module": "专业选修",
+    "required_credits": 30,
+    "note": "示范数据"
+  },
+  {
+    "major": "计算机科学与技术",
+    "grade_year": "2024",
+    "module": "通识选修",
+    "required_credits": 20,
+    "note": "示范数据"
+  }
+]

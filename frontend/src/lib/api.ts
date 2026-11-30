@@ -234,3 +234,21 @@ export const userApi = {
       body: JSON.stringify({ role }),
     }),
 }
+
+// --- 我的学业 ---
+export const studentApi = {
+  getProfile: () =>
+    request<import('./types').StudentProfile>('/students/me/profile'),
+
+  bindProfile: (student_no: string, major: string, grade_year: string) =>
+    request<import('./types').StudentProfile>('/students/me/profile', {
+      method: 'PUT',
+      body: JSON.stringify({ student_no, major, grade_year }),
+    }),
+
+  listCourses: () =>
+    request<import('./types').CourseItem[]>('/students/me/courses'),
+
+  getCredits: () =>
+    request<import('./types').CreditSummary>('/students/me/credits'),
+}

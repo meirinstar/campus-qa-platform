@@ -236,9 +236,14 @@ class TestRouterEdgeCases:
 
     def test_very_long_question(self, router):
         """超长问题不应出错"""
-        long_q = "我想了解一下" + "学分绩点和选课规则" * 100 + "的具体要求"
+        long_q = "请问" + "学分绩点和选课规则" * 100 + "的具体要求"
         intent = router.route_sync(long_q)
-        assert intent == Intent.SEARCH  # 包含"学分""选课"关键词
+        assert intent == Intent.SEARCH  # 不含"我"，是政策咨询
+
+    def test_very_long_personal_question(self, router):
+        """超长的个人数据问题仍应识别为 query，而不是被长度带偏"""
+        long_q = "我想知道" + "我的学分绩点" * 50 + "还差多少"
+        assert router.route_sync(long_q) == Intent.QUERY
 
     def test_special_characters(self, router):
         """特殊字符问题"""

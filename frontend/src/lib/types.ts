@@ -64,3 +64,40 @@ export interface KnowledgeDoc {
   error_msg?: string | null
   created_at: string
 }
+
+/** 学籍绑定状态 */
+export interface StudentProfile {
+  bound: boolean
+  student_no: string
+  major: string
+  grade_year: string
+}
+
+/** 成绩记录 */
+export interface CourseItem {
+  id: string
+  course_code: string
+  course_name: string
+  credits: number
+  score: number
+  grade_point: number
+  module: string
+  semester: string
+  is_retake: boolean
+}
+
+/** 学分/绩点汇总 */
+export interface CreditSummary {
+  bound: boolean
+  major: string
+  grade_year: string
+  course_count: number
+  earned_credits: number
+  attempted_credits: number
+  gpa: number
+  by_module: Record<string, number>
+  required_by_module: Record<string, number>
+  required_total: number | null
+  gap_credits: number | null
+  failed_courses: { course_name: string; score: number; credits: number; semester: string }[]
+}

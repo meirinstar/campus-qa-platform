@@ -7,8 +7,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from app.core.config import get_settings
 from app.core.database import init_db, async_session
+from app import models  # noqa: F401  确保所有 ORM 模型注册到 Base.metadata（否则 create_all 建不全表）
 from app.services.auth_service import create_admin_if_not_exists
-from app.api.v1 import auth, sessions, knowledge, chat, users
+from app.api.v1 import auth, sessions, knowledge, chat, users, students
 
 settings = get_settings()
 
@@ -57,6 +58,9 @@ app.include_router(sessions.router, prefix="/api/v1")
 app.include_router(chat.router, prefix="/api/v1")
 app.include_router(knowledge.router, prefix="/api/v1")
 app.include_router(users.router, prefix="/api/v1")
+app.include_router(students.router, prefix="/api/v1")
+app.include_router(students.admin_router, prefix="/api/v1")
+app.include_router(students.requirement_router, prefix="/api/v1")
 
 
 @app.get("/api/health")

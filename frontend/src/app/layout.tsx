@@ -5,7 +5,7 @@ import { useEffect } from 'react'
 import Link from 'next/link'
 import { useRouter, usePathname } from 'next/navigation'
 import { useAuth } from '@/lib/auth'
-import { MessageSquare, Database, Settings, LogOut, User, ShieldCheck } from 'lucide-react'
+import { MessageSquare, Database, Settings, LogOut, User, ShieldCheck, GraduationCap } from 'lucide-react'
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   const { isLoggedIn, canManage, user, loadUser, logout } = useAuth()
@@ -32,6 +32,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
   const navItems = [
     { href: '/chat', label: '教务咨询', icon: MessageSquare },
+    { href: '/academics', label: '我的学业', icon: GraduationCap },
     ...(canManage ? [{ href: '/admin', label: '教务资料管理', icon: Database }] : []),
     ...(user.role === 'admin' ? [{ href: '/admin/users', label: '用户与权限', icon: ShieldCheck }] : []),
     { href: '/settings', label: '个人设置', icon: Settings },

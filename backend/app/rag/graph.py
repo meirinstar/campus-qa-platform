@@ -12,6 +12,8 @@ LangGraph 的节点无法把 token 直接 yield 给调用方。若在节点内�
 "生成"交给 async generator 透传，两者职责清晰，且引用校验可以在流式过程中增量进行。
 """
 from typing import TypedDict, AsyncIterator
+import logging
+
 from langgraph.graph import StateGraph, END
 
 from app.rag import prompts
@@ -21,6 +23,8 @@ from app.rag.reranker import RerankerService
 from app.rag.retriever import retriever
 from app.rag.router import QuestionRouter
 from app.services.memory_service import get_memory
+
+logger = logging.getLogger(__name__)
 
 reranker = RerankerService()
 generator = get_generator()
@@ -42,7 +46,8 @@ class RAGState(TypedDict, total=False):
     citations: list
     retry_count: int
     analysis: str
-    intent: str            # "search" | "chat"
+    intent: str            # "search" | "query" | "chat"
+    user_id: str           # 个人数据查询需要知道是谁
     filters: dict          # 检索过滤条件（如年级、文档类型）
     verified: bool         # 引用是否通过校验
     refusal_reason: str    # 拒答原因，便于日志与评估
@@ -75,7 +80,13 @@ async def route_question(state: RAGState) -> RAGState:
 
 
 def route_decision(state: RAGState) -> str:
-    return "direct_chat" if state.get("intent") == "chat" else "retrieve"
+    """路由分流：闲聊 / 个人数据 / 知识库检索"""
+    intent = state.get("intent")
+    if intent == "chat":
+        return "direct_chat"
+    if intent == "query":
+        return "personal_data"  # 不检索，交给 run_rag 查库
+    return "retrieve"
 
 
 async def direct_chat(state: RAGState) -> RAGState:
@@ -231,7 +242,7 @@ def build_evidence_graph():
     graph.add_conditional_edges(
         "route",
         route_decision,
-        {"direct_chat": END, "retrieve": "retrieve"},
+        {"direct_chat": END, "personal_data": END, "retrieve": "retrieve"},
     )
     graph.add_edge("retrieve", "grade")
     graph.add_conditional_edges(
@@ -262,7 +273,7 @@ def build_rag_graph():
     graph.add_conditional_edges(
         "route",
         route_decision,
-        {"direct_chat": "direct_chat", "retrieve": "retrieve"},
+        {"direct_chat": "direct_chat", "personal_data": END, "retrieve": "retrieve"},
     )
     graph.add_edge("direct_chat", "check")
     graph.add_edge("check", "format")
@@ -303,10 +314,14 @@ def get_rag_graph():
 # ============================================================
 
 def _initial_state(
-    question: str, chat_history: list | None, filters: dict | None
+    question: str,
+    chat_history: list | None,
+    filters: dict | None,
+    user_id: str | None = None,
 ) -> RAGState:
     return {
         "question": question,
+        "user_id": user_id or "",
         "chat_history": chat_history or [],
         "documents": [],
         "filtered_docs": [],
@@ -327,10 +342,46 @@ async def _stream_text(text: str) -> AsyncIterator[dict]:
         yield {"type": "token", "content": ch}
 
 
+async def _stream_personal_data(user_id: str, question: str) -> AsyncIterator[dict]:
+    """个人数据分支：查库 → 模板化回答
+
+    刻意不调 LLM：学分、绩点这类数字由数据库决定，模型只可能改写它。
+    没有绑定学号时给明确的引导，而不是拿培养方案去凑一个"大概"的答案。
+    """
+    from app.core.database import async_session
+    from app.services import student_service
+
+    if not user_id:
+        async for event in _stream_text(student_service.UNBOUND_HINT):
+            yield event
+        return
+
+    try:
+        async with async_session() as db:
+            answer, bound = await student_service.answer_personal_question(
+                db, user_id, question
+            )
+    except Exception as e:  # 数据库异常不应让整条 SSE 断掉
+        logger.error(f"个人数据查询失败: {e}")
+        async for event in _stream_text(prompts.notice_llm_error()):
+            yield event
+        return
+
+    if not bound:
+        yield {
+            "type": "notice",
+            "level": "info",
+            "message": "尚未绑定学号，无法查询个人成绩与学分",
+        }
+    async for event in _stream_text(answer):
+        yield event
+
+
 async def run_rag(
     question: str,
     chat_history: list[dict] = None,
     filters: dict = None,
+    user_id: str = None,
 ) -> AsyncIterator[dict]:
     """
     执行教务问答并流式返回
@@ -342,7 +393,7 @@ async def run_rag(
     - notice  ：提示信息（未标注来源 / 生成失败等），不替换正文
     """
     state = await get_evidence_graph().ainvoke(
-        _initial_state(question, chat_history, filters)
+        _initial_state(question, chat_history, filters, user_id)
     )
 
     history = state.get("chat_history", [])
@@ -355,6 +406,12 @@ async def run_rag(
         except Exception:
             async for event in _stream_text(prompts.notice_llm_error()):
                 yield event
+        return
+
+    # ---- 个人数据分支：查库 + 模板表达，不经 LLM ----
+    if state.get("intent") == "query":
+        async for event in _stream_personal_data(state.get("user_id", ""), question):
+            yield event
         return
 
     docs = state.get("filtered_docs", [])
