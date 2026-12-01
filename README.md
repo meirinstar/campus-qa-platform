@@ -84,20 +84,33 @@ SSE 事件类型：
 ### 本地开发
 
 ```bash
-# 1. 配置环境变量
+# 1. 配置环境变量（.env 不进仓库，需自己从模板复制）
 cp .env.example .env
-# 编辑 .env：填入 LLM_API_KEY，按需修改 CAMPUS_NAME / CONTACT_PHONE
+# 编辑 .env：填入百炼 LLM_API_KEY；按需改 CAMPUS_NAME / CONTACT_PHONE
 
-# 2. 后端
-cd backend && pip install -r requirements.txt
-uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+# 2. 后端（Python 3.11+；Windows 没有 python3 命令，一律用 python）
+cd backend
+python -m pip install -r requirements.txt
+python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
-# 3. 前端
-cd frontend && npm install
+# 3. 前端（另开一个终端，后端别关）
+cd frontend
+npm install       # 仅首次
 npm run dev
 ```
 
 访问 `http://localhost:3000`，默认管理员 `admin / 123456`。
+
+> **一键脚本**：`bash start_backend.sh` / `bash start_frontend.sh`。
+> 依赖若装在非默认解释器（例如 `D:\python\python.exe`），用
+> `PYTHON=/d/python/python.exe bash start_backend.sh` 指定 —— 脚本启动前会先探依赖，
+> 缺了直接给出安装命令，而不是甩一堆 `ModuleNotFoundError`。
+>
+> **登录不进去**：密码是哈希存储、查不回来，直接重置
+> `python scripts/reset_admin_password.py --username admin --password 新密码 --role admin`
+>
+> **数据已就绪**：仓库自带 `backend/campus_qa.db` 与 `chroma_data/`（5 份文档 / 130 chunks），
+> 启动即可提问，不必重新导入；要换成自己的资料再走下面的导入流程。
 
 ### 导入示例教务资料
 
