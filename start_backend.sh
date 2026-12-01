@@ -1,7 +1,8 @@
 #!/bin/bash
 # 启动后端服务
 # 若默认的 python 不是装了依赖的那个解释器，用 PYTHON 指定：
-#   PYTHON=/d/python/python.exe bash start_backend.sh
+#   Git Bash  : PYTHON=/d/python/python.exe bash start_backend.sh
+#   PowerShell: $env:PYTHON='D:\python\python.exe'; bash start_backend.sh
 cd "$(dirname "$0")/backend" || exit 1
 
 PY="${PYTHON:-python}"
@@ -12,7 +13,9 @@ PY_ABS="$(command -v "$PY" 2>/dev/null || echo "$PY")"
 if ! "$PY" -c "import uvicorn, fastapi" >/dev/null 2>&1; then
   echo "✗ 当前解释器 $PY_ABS 没有安装项目依赖。" >&2
   echo "  先装依赖：cd backend && $PY_ABS -m pip install -r requirements.txt" >&2
-  echo "  或指定解释器：PYTHON=/d/python/python.exe bash start_backend.sh" >&2
+  echo "  或用 PYTHON 指定解释器（注意不要写成 PYTHON=xxx bash ... 直接粘到 PowerShell 里）：" >&2
+  echo "    Git Bash  : PYTHON=/d/python/python.exe bash start_backend.sh" >&2
+  echo "    PowerShell: \$env:PYTHON='D:\\python\\python.exe'; bash start_backend.sh" >&2
   exit 1
 fi
 

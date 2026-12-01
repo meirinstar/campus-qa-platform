@@ -101,10 +101,23 @@ npm run dev
 
 访问 `http://localhost:3000`，默认管理员 `admin / 123456`。
 
-> **一键脚本**：`bash start_backend.sh` / `bash start_frontend.sh`。
-> 依赖若装在非默认解释器（例如 `D:\python\python.exe`），用
-> `PYTHON=/d/python/python.exe bash start_backend.sh` 指定 —— 脚本启动前会先探依赖，
-> 缺了直接给出安装命令，而不是甩一堆 `ModuleNotFoundError`。
+> **一键脚本**：`bash start_backend.sh` / `bash start_frontend.sh`。依赖若装在非默认解释器
+> （例如 `D:\python\python.exe`），要用 `PYTHON` 指定，**两套终端写法不同**：
+>
+> ```bash
+> # Git Bash
+> PYTHON=/d/python/python.exe bash start_backend.sh
+> ```
+>
+> ```powershell
+> # PowerShell（直接粘 `PYTHON=... bash ...` 会报 CommandNotFoundException）
+> $env:PYTHON = "D:\python\python.exe"; bash start_backend.sh
+> ```
+>
+> 脚本启动前会先探依赖，缺了直接给出安装命令，而不是甩一堆 `ModuleNotFoundError`。
+>
+> **改了 `.env` 必须重启进程**：`--reload` 只监听 `.py`，不会重读 `.env`，否则会出现
+> 「Key 明明填了却仍答不上来」。
 >
 > **登录不进去**：密码是哈希存储、查不回来，直接重置
 > `python scripts/reset_admin_password.py --username admin --password 新密码 --role admin`
