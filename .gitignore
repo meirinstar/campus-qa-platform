@@ -30,6 +30,10 @@ dist/
 # 冒烟测试临时目录
 .smoke/
 
+# 离线 PDF 预处理产物（579 页原文抽取的中间文件，不入库；
+# 只要 data/generated/ 下的解析结果）
+.tmp_pdf/
+
 # 工具与系统
 .workbuddy/
 .idea/

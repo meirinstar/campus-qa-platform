@@ -1,0 +1,418 @@
+[
+  {
+    "program": "西南财经大学本科专业人才培养方案原则性意见",
+    "courses": [
+      {
+        "code": "CST113",
+        "name": "程序设计及应用（JAVA",
+        "credits": 3.0,
+        "nature": "限选",
+        "semester": "2"
+      },
+      {
+        "code": "CAT114",
+        "name": "程序设计及应用（C++",
+        "credits": 3.0,
+        "nature": "限选",
+        "semester": "2"
+      },
+      {
+        "code": "CST119",
+        "name": "程序设计及应用（Python",
+        "credits": 3.0,
+        "nature": "限选",
+        "semester": "2"
+      },
+      {
+        "code": "CST122",
+        "name": "人工智能与现代科技",
+        "credits": 2.0,
+        "nature": "必修",
+        "semester": "2"
+      }
+    ]
+  },
+  {
+    "program": "计算机类专业人才培养方案",
+    "courses": [
+      {
+        "code": "IPT102",
+        "name": "中国近现代史纲要",
+        "credits": 3.0,
+        "nature": "必修Compulsory",
+        "semester": "2"
+      },
+      {
+        "code": "IPT205",
+        "name": "形势与政策（I-IV",
+        "credits": 2.0,
+        "nature": "必修Compulsory",
+        "semester": "1-4"
+      },
+      {
+        "code": "IPT107",
+        "name": "思想道德与法治",
+        "credits": 3.0,
+        "nature": "必修Compulsory",
+        "semester": "1"
+      },
+      {
+        "code": "IPT104",
+        "name": "毛泽东思想和中国特色社会主义理论体系概论",
+        "credits": 3.0,
+        "nature": "必修Compulsory",
+        "semester": "4"
+      },
+      {
+        "code": "IPT109",
+        "name": "习近平新时代中国特色社会主义思想概论",
+        "credits": 3.0,
+        "nature": "必修Compulsory",
+        "semester": "5"
+      },
+      {
+        "code": "IPT103",
+        "name": "马克思主义基本原理",
+        "credits": 3.0,
+        "nature": "必修Compulsory",
+        "semester": "3"
+      },
+      {
+        "code": "CST124",
+        "name": "数据结构（C语言",
+        "credits": 3.0,
+        "nature": "必修Compulsory",
+        "semester": "2"
+      },
+      {
+        "code": "HUM117",
+        "name": "大学物理",
+        "credits": 3.0,
+        "nature": "必修Compulsory",
+        "semester": "3"
+      },
+      {
+        "code": "CST422",
+        "name": "大学物理实验",
+        "credits": 2.0,
+        "nature": "必修Compulsory",
+        "semester": "4"
+      },
+      {
+        "code": "FIT403",
+        "name": "计算机组成原理",
+        "credits": 3.0,
+        "nature": "必修Compulsory",
+        "semester": "4"
+      },
+      {
+        "code": "CST204",
+        "name": "操作系统",
+        "credits": 3.0,
+        "nature": "必修Compulsory",
+        "semester": "5"
+      },
+      {
+        "code": "CST207",
+        "name": "算法分析与设计",
+        "credits": 3.0,
+        "nature": "必修Compulsory",
+        "semester": "3"
+      },
+      {
+        "code": "CST203",
+        "name": "计算机网络",
+        "credits": 3.0,
+        "nature": "必修Compulsory",
+        "semester": "3"
+      },
+      {
+        "code": "CST205",
+        "name": "数据库原理与应用",
+        "credits": 3.0,
+        "nature": "必修Compulsory",
+        "semester": "4"
+      },
+      {
+        "code": "DSC321",
+        "name": "机器学习与数据挖掘",
+        "credits": 4.0,
+        "nature": "必修Compulsory",
+        "semester": "4"
+      },
+      {
+        "code": "CST201",
+        "name": "数字逻辑电路",
+        "credits": 3.0,
+        "nature": "必修Compulsory",
+        "semester": "3"
+      },
+      {
+        "code": "CST322",
+        "name": "软件工程",
+        "credits": 3.0,
+        "nature": "必修Compulsory",
+        "semester": "5"
+      },
+      {
+        "code": "CST327",
+        "name": "大数据技术",
+        "credits": 3.0,
+        "nature": "必修Compulsory",
+        "semester": "5"
+      },
+      {
+        "code": "CST208",
+        "name": "编译原理",
+        "credits": 4.0,
+        "nature": "必修Compulsory",
+        "semester": "6"
+      },
+      {
+        "code": "CST302",
+        "name": "数字图像处理",
+        "credits": 3.0,
+        "nature": "必修Compulsory",
+        "semester": "6"
+      },
+      {
+        "code": "DSC202",
+        "name": "数据可视化",
+        "credits": 3.0,
+        "nature": "必修Compulsory",
+        "semester": "5"
+      },
+      {
+        "code": "DSC401",
+        "name": "深度学习",
+        "credits": 3.0,
+        "nature": "必修Compulsory",
+        "semester": "5"
+      },
+      {
+        "code": "CST308",
+        "name": "自然语言处理",
+        "credits": 3.0,
+        "nature": "必修Compulsory",
+        "semester": "6"
+      },
+      {
+        "code": "CST344",
+        "name": "机器视觉",
+        "credits": 3.0,
+        "nature": "必修Compulsory",
+        "semester": "6"
+      },
+      {
+        "code": "CST331",
+        "name": "智能语音处理",
+        "credits": 3.0,
+        "nature": "必修Compulsory",
+        "semester": "6"
+      },
+      {
+        "code": "CST332",
+        "name": "现代密码学",
+        "credits": 3.0,
+        "nature": "必修Compulsory",
+        "semester": "3"
+      },
+      {
+        "code": "CST333",
+        "name": "网络安全原理与实践",
+        "credits": 3.0,
+        "nature": "必修Compulsory",
+        "semester": "5"
+      },
+      {
+        "code": "CST326",
+        "name": "区块链技术",
+        "credits": 3.0,
+        "nature": "必修Compulsory",
+        "semester": "6"
+      },
+      {
+        "code": "CST334",
+        "name": "数据安全与隐私保护",
+        "credits": 3.0,
+        "nature": "必修Compulsory",
+        "semester": "6"
+      },
+      {
+        "code": "CST335",
+        "name": "系统与应用安全",
+        "credits": 3.0,
+        "nature": "必修Compulsory",
+        "semester": "6"
+      },
+      {
+        "code": "CST132",
+        "name": "JavaEE开发实践",
+        "credits": 2.0,
+        "nature": "选修Elective",
+        "semester": "4"
+      },
+      {
+        "code": "CST403",
+        "name": "矩阵分析",
+        "credits": 2.0,
+        "nature": "选修Elective",
+        "semester": "4"
+      },
+      {
+        "code": "CST339",
+        "name": "金融科技基础",
+        "credits": 2.0,
+        "nature": "选修Elective",
+        "semester": "5"
+      },
+      {
+        "code": "CST412",
+        "name": "图论及其应用",
+        "credits": 2.0,
+        "nature": "选修Elective",
+        "semester": "5"
+      },
+      {
+        "code": "CST336",
+        "name": "移动应用开发实践",
+        "credits": 2.0,
+        "nature": "选修Elective",
+        "semester": "6"
+      },
+      {
+        "code": "CST337",
+        "name": "人工智能综合实践",
+        "credits": 2.0,
+        "nature": "选修Elective",
+        "semester": "6"
+      },
+      {
+        "code": "CST345",
+        "name": "知识图谱与应用",
+        "credits": 2.0,
+        "nature": "选修Elective",
+        "semester": "6"
+      },
+      {
+        "code": "CST410",
+        "name": "算法交易",
+        "credits": 2.0,
+        "nature": "选修Elective",
+        "semester": "7"
+      },
+      {
+        "code": "ECO332",
+        "name": "博弈论",
+        "credits": 2.0,
+        "nature": "选修Elective",
+        "semester": "7"
+      },
+      {
+        "code": "CST343",
+        "name": "联邦学习",
+        "credits": 2.0,
+        "nature": "选修Elective",
+        "semester": "7"
+      },
+      {
+        "code": "DSC402",
+        "name": "强化学习",
+        "credits": 2.0,
+        "nature": "选修Elective",
+        "semester": "7"
+      },
+      {
+        "code": "PRT115",
+        "name": "劳动教育",
+        "credits": 2.0,
+        "nature": "必修Compulsory",
+        "semester": "1-8"
+      },
+      {
+        "code": "PRT102",
+        "name": "名著阅读",
+        "credits": 2.0,
+        "nature": "必修Compulsory",
+        "semester": "1-8"
+      },
+      {
+        "code": "CST421",
+        "name": "科技竞赛",
+        "credits": 1.0,
+        "nature": "必修Compulsory",
+        "semester": "1-8"
+      },
+      {
+        "code": "CST131",
+        "name": "学术前沿系列",
+        "credits": 1.0,
+        "nature": "必修Compulsory",
+        "semester": "1-8"
+      },
+      {
+        "code": "PRT109",
+        "name": "创新、创业与社会实践",
+        "credits": 2.0,
+        "nature": "必修Compulsory",
+        "semester": "1-8"
+      },
+      {
+        "code": "MTT102",
+        "name": "军事技能",
+        "credits": 2.0,
+        "nature": "必修Compulsory",
+        "semester": "1"
+      },
+      {
+        "code": "CST130",
+        "name": "创新程序设计实践",
+        "credits": 2.0,
+        "nature": "必修Compulsory",
+        "semester": "3"
+      },
+      {
+        "code": "CST328",
+        "name": "计算机系统综合实验",
+        "credits": 2.0,
+        "nature": "必修Compulsory",
+        "semester": "34"
+      },
+      {
+        "code": "OPT550",
+        "name": "科学研究与论文写作指导",
+        "credits": 1.0,
+        "nature": "必修Compulsory",
+        "semester": "5"
+      },
+      {
+        "code": "CST911",
+        "name": "科技创新与产业前沿",
+        "credits": 1.0,
+        "nature": "必修Compulsory",
+        "semester": "6"
+      },
+      {
+        "code": "CST341",
+        "name": "专业综合项目实训",
+        "credits": 2.0,
+        "nature": "必修Compulsory",
+        "semester": "34"
+      },
+      {
+        "code": "PRT110",
+        "name": "毕业实习",
+        "credits": 4.0,
+        "nature": "必修Compulsory",
+        "semester": "7"
+      },
+      {
+        "code": "PRT111",
+        "name": "毕业论文",
+        "credits": 8.0,
+        "nature": "必修Compulsory",
+        "semester": "8"
+      }
+    ]
+  }
+]

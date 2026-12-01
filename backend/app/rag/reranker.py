@@ -60,15 +60,17 @@ class RerankerService:
             bi_hit = len(q_bigrams & c_bigrams)
             overlap_ratio = (uni_hit * 0.3 + bi_hit * 0.7) / q_norm
 
-            # 精确匹配加分
-            exact_bonus = 1.5 if query.strip().lower() in content_lower else 1.0
+            # 精确匹配加分：必须是「有匹配才加分」，不能给一个非零底数。
+            # 早期版本写成 1.5/1.0，导致完全不相关的文档也白得 0.2 底分
+            # （实测「今天食堂吃什么」仍有 0.207），拒答阈值因此形同虚设。
+            exact_bonus = 0.3 if query.strip().lower() in content_lower else 0.0
 
             # 关键词密度
             keyword_density = self._keyword_density(query, content)
 
             # 综合评分：相关性权重 0.9，原始分数仅占 0.1
             original_score = doc.get("score", 0.5)
-            relevance = overlap_ratio * 0.6 + keyword_density * 0.2 + exact_bonus * 0.2
+            relevance = overlap_ratio * 0.6 + keyword_density * 0.2 + exact_bonus
             doc["score"] = max(0.0, min(1.0, original_score * 0.1 + relevance * 0.9))
 
         return sorted(documents, key=lambda d: d["score"], reverse=True)

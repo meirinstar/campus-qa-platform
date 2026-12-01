@@ -2,7 +2,10 @@
 pytest 共享配置和 fixtures
 """
 import os
+import shutil
 import sys
+import tempfile
+
 import pytest
 
 # 确保 backend 目录在 sys.path 中，以便 Celery 任务能导入 app 模块
@@ -11,6 +14,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 # 集成测试用的隔离数据库文件
 TEST_DB_FILE = os.path.join(os.path.dirname(__file__), "test_integration.db")
 TEST_DB_URL = f"sqlite+aiosqlite:///{TEST_DB_FILE}"
+
+# 集成测试用的隔离向量库目录
+# 之前测试直接写项目根目录的 chroma_data，跑一次回归就往生产库里塞十几份
+# 「测试规章 / 规章A / 考场规则」这类夹具，检索时还会把这些噪声召回给用户
+TEST_CHROMA_DIR = tempfile.mkdtemp(prefix="campus-qa-chroma-")
 
 # 在导入任何 app 模块之前固化测试环境变量，
 # 确保 app.core.database / app.core.security 等模块首次 import 时即使用测试配置（数据库完全隔离）
@@ -24,6 +32,14 @@ os.environ["EMBEDDING_API_KEY"] = ""
 os.environ["EMBEDDING_BASE_URL"] = ""
 os.environ["ADMIN_USERNAME"] = "admin"
 os.environ["ADMIN_PASSWORD"] = "admin123"
+os.environ["CHROMA_PERSIST_PATH"] = TEST_CHROMA_DIR
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _cleanup_test_chroma():
+    """会话结束后删掉临时向量库，不在 /tmp 下堆积"""
+    yield
+    shutil.rmtree(TEST_CHROMA_DIR, ignore_errors=True)
 
 
 @pytest.fixture(autouse=True)

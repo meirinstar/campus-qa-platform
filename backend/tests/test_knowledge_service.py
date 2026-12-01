@@ -2,7 +2,11 @@
 测试 app.services.knowledge_service — LangChain 文本分块 + metadata 保留
 """
 import pytest
-from app.services.knowledge_service import split_into_clauses, split_text_with_metadata
+from app.services.knowledge_service import (
+    split_into_clauses,
+    split_into_sections,
+    split_text_with_metadata,
+)
 
 
 class TestSplitTextWithMetadata:
@@ -201,3 +205,58 @@ class TestClauseAwareSplitting:
         for chunk, meta in zip(chunks, metas):
             assert len(chunk) <= 500
             assert meta["clause_no"] == "第一条"
+
+
+class TestSectionSplitting:
+    """培养方案类文档用「一、（一）」而不是「第X条」，走 section 切分路径"""
+
+    PLAN = (
+        "一、培养目标\n"
+        "本专业培养具备计算机系统与软件开发能力的高级工程技术人才。\n"
+        "二、课程结构及学分要求\n"
+        "（一）通识课\n"
+        "通识必修课包括思想政治理论课、大学英语等，共 20 学分。\n"
+        "（二）专业课\n"
+        "专业必修课包括数据结构、操作系统、计算机网络，共 40 学分。\n"
+        "三、毕业要求\n"
+        "总学分不低于 153 学分。\n"
+    )
+
+    def test_sections_have_hierarchical_labels(self):
+        sections = split_into_sections(self.PLAN)
+        labels = [label for label, _ in sections]
+        # 一级标题独立成段，二级标题带上所属一级标题
+        assert "二、课程结构及学分要求" in labels
+        assert "二、课程结构及学分要求 · （一）通识课" in labels
+        assert "三、毕业要求" in labels
+
+    def test_subsection_body_kept_with_its_heading(self):
+        sections = dict(split_into_sections(self.PLAN))
+        body = sections["二、课程结构及学分要求 · （二）专业课"]
+        assert "数据结构" in body
+        # 不能把上一小节的内容混进来
+        assert "大学英语" not in body
+
+    def test_no_heading_returns_empty(self):
+        """没有标题标记时返回空列表，交由上游回退成整篇切分"""
+        assert split_into_sections("这是一段普通文本，没有任何章节标题。") == []
+        assert split_into_sections("") == []
+
+    def test_long_sentence_starting_with_number_is_not_heading(self):
+        """正文里恰好以「一、」开头的长句子不能被误判成标题"""
+        long_line = "一、" + "这是一句很长的正文内容，" * 5
+        assert len(long_line) > 42
+        sections = split_into_sections("一、培养目标\n" + long_line + "\n")
+        # 只应有一个标题「一、培养目标」，长句作为正文保留
+        assert len(sections) == 1
+        assert sections[0][0] == "一、培养目标"
+        assert long_line.strip() in sections[0][1]
+
+    def test_plan_chunks_carry_section_label(self):
+        """经 split_text_with_metadata 后，clause_no 应变成章节标签，便于定位"""
+        chunks, metas = split_text_with_metadata(
+            self.PLAN, doc_id="plan-1", title="计算机类专业人才培养方案"
+        )
+        labels = [m["clause_no"] for m in metas]
+        assert any("毕业要求" in label for label in labels)
+        assert any("数据结构" in chunk for chunk in chunks)

@@ -199,7 +199,7 @@ cd backend && celery -A tasks.celery_app worker --loglevel=info --concurrency=2
 cd backend && pytest
 ```
 
-当前 **375 个用例**，覆盖认证与 RBAC、会话、知识库、条款切分、引用校验、文档解析、Embedding、重排、意图路由（含 data_query 分流）、记忆、评估、安全、索引一致性（冷启动 / 跨进程刷新 / 老库迁移）、Celery 索引状态机，以及学业数据（绑定 / 成绩导入 / 学分绩点统计）。测试使用独立 SQLite 文件，可反复运行。
+当前 **380 个用例**，覆盖认证与 RBAC、会话、知识库、条款切分（条款级 + 章节级）、引用校验、文档解析、Embedding、重排、意图路由（含 data_query 分流）、记忆、评估、安全、索引一致性（冷启动 / 跨进程刷新 / 老库迁移）、Celery 索引状态机，以及学业数据（绑定 / 成绩导入 / 学分绩点统计）。测试使用独立 SQLite 文件，可反复运行。
 
 ## 配置项
 

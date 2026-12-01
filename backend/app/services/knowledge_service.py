@@ -316,6 +316,67 @@ def split_into_clauses(text: str) -> list[tuple[str, str]]:
     return segments
 
 
+# 一级标题「一、」「二、」，二级标题「（一）」「（二）」
+# 注意只认行首，且一级标题的字号顺序不可靠，这里不做数值校验
+_SECTION_RE = re.compile(r"^([一二三四五六七八九十]{1,3}、)\s*(\S.{0,40})$")
+_SUBSECTION_RE = re.compile(r"^(（[一二三四五六七八九十]{1,3}）)\s*(\S.{0,40})$")
+
+
+def split_into_sections(text: str) -> list[tuple[str, str]]:
+    """
+    按「一、」「（一）」标题把长文切成语义单元
+
+    为什么需要：
+    培养方案、通知类文档用的是「一、指导思想」而不是「第X条」，
+    只按条款切会整篇落到一个 chunk 里，检索命中后既定位不到章节，
+    也会因为 chunk 过大被截断。这里把一级标题当前缀、二级标题当后缀，
+    拼成「三、课程结构及学分要求 ·（二）通识课」这种可读的定位标签。
+
+    Returns:
+        [(章节标签, 章节内容)]，无标题标记时返回空列表
+    """
+    if not text:
+        return []
+
+    lines = text.split("\n")
+    segments: list[tuple[str, str]] = []
+    top = ""      # 当前一级标题
+    sub = ""      # 当前二级标题
+    buf: list[str] = []
+    started = False
+
+    def flush() -> None:
+        body = "\n".join(buf).strip()
+        if not body:
+            return
+        label = " · ".join(x for x in (top, sub) if x)
+        segments.append((label, body))
+
+    for line in lines:
+        stripped = line.strip()
+        m_top = _SECTION_RE.match(stripped)
+        m_sub = _SUBSECTION_RE.match(stripped)
+        # 标题行通常很短；超过 40 字的是正文里恰好以「一、」开头的句子
+        is_heading = bool(m_top or m_sub) and len(stripped) <= 42
+        if is_heading:
+            flush()
+            buf = []
+            started = True
+            if m_top:
+                top, sub = m_top.group(1) + m_top.group(2).strip(), ""
+            else:
+                sub = m_sub.group(1) + m_sub.group(2).strip()
+            buf.append(stripped)
+            continue
+        buf.append(line)
+
+    flush()
+
+    if not started:
+        return []
+    return segments
+
+
 def split_text_with_metadata(
     text: str,
     doc_id: str,
@@ -326,7 +387,8 @@ def split_text_with_metadata(
     分块并附带完整 metadata
 
     流程：
-    1. 有「第X条」标记 → 先按条款切成语义单元；无标记 → 整篇作为单元
+    1. 有「第X条」标记 → 先按条款切成语义单元；否则按「一、（一）」章节切；
+       两者都没有 → 整篇作为单元
     2. 每个单元若超过 chunk_size，再交给 LangChain TextSplitter 二次切分
     3. 同一条款被切开的多个 chunk 共享 clause_no，引用仍能落到条款
 
@@ -345,7 +407,7 @@ def split_text_with_metadata(
     splitter = _get_text_splitter()
     base_meta = {"doc_id": doc_id, "title": title, **(source_metadata or {})}
 
-    segments = split_into_clauses(text) or [("", text)]
+    segments = split_into_clauses(text) or split_into_sections(text) or [("", text)]
 
     chunks: list[str] = []
     metadatas: list[dict] = []

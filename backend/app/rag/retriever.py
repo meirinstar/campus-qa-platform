@@ -29,6 +29,20 @@ logger = logging.getLogger(__name__)
 _VERSION_KEY = "index_version"
 
 
+def _tokenize(text: str) -> list[str]:
+    """中文 BM25 切分：单字 + 相邻二字（bigram）。
+
+    纯单字切分会把「重修」拆成「重」「修」，强信号被稀释，
+    于是短条款永远排不过长篇培养方案（表格 chunk 动辄上千字，单字覆盖广，
+    BM25 的长度归一化压不住）。加入 bigram 后「重修」作为一个整体参与打分。
+    索引与查询必须共用本函数，否则会重现 TfidfVectorizer 词表漂移那类问题。
+    """
+    s = text.replace(" ", "")
+    tokens = list(s)
+    tokens.extend(s[i : i + 2] for i in range(len(s) - 1))
+    return tokens
+
+
 class HybridRetriever:
     """混合检索器：向量相似度 + BM25 关键词，RRF 融合"""
 
@@ -284,7 +298,7 @@ class HybridRetriever:
 
         bm25_results = []
         if self._bm25:
-            tokenized_query = list(query.replace(" ", ""))
+            tokenized_query = _tokenize(query)
             bm25_scores = self._bm25.get_scores(tokenized_query)
             ranked_indices = sorted(
                 range(len(bm25_scores)),
@@ -336,7 +350,11 @@ class HybridRetriever:
 
     @staticmethod
     def _match_filters(meta: dict, filters: dict) -> bool:
-        """判断单个 chunk 是否满足过滤条件（缺失字段视为通用，不误杀）"""
+        """判断单个 chunk 是否满足过滤条件（缺失字段视为通用，不误杀）
+
+        年级支持两个键名：对外 API 用 `grade`，元数据字段叫 `grade_years`。
+        两者都认，避免调用方按元数据名传参时静默失效（过滤不生效比过滤错误更危险）。
+        """
         doc_type = filters.get("doc_type")
         if doc_type:
             allowed = doc_type if isinstance(doc_type, list) else [doc_type]
@@ -344,7 +362,7 @@ class HybridRetriever:
             if actual and actual not in allowed:
                 return False
 
-        grade = filters.get("grade")
+        grade = filters.get("grade") or filters.get("grade_years")
         if grade:
             scope = (meta.get("grade_years") or "all").strip()
             if scope not in ("", "all"):
@@ -398,10 +416,7 @@ class HybridRetriever:
         if not self._chunks_meta:
             self._bm25 = None
             return
-        tokenized = [
-            list(item["content"].replace(" ", ""))
-            for item in self._chunks_meta
-        ]
+        tokenized = [_tokenize(item["content"]) for item in self._chunks_meta]
         self._bm25 = BM25Okapi(tokenized)
 
 

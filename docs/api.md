@@ -571,10 +571,10 @@ curl -X POST http://localhost:8000/api/v1/admin/knowledge/upload \
   "earned_credits": 41.0,          // 成绩 >= 60 的学分（每门课取最高一次）
   "attempted_credits": 45.0,
   "gpa": 3.05,                     // 学分加权，4.0 制
-  "by_module": {"必修": 27.0, "通识选修": 6.0, "专业选修": 3.0},
-  "required_by_module": {"必修": 115.0, "专业选修": 30.0, "通识选修": 20.0},
-  "required_total": 165.0,
-  "gap_credits": 124.0,
+  "by_module": {"必修": 27.0, "专业选修": 3.0, "通识选修": 6.0},
+  "required_by_module": {"必修": 127.0, "专业选修": 10.0, "通识选修": 16.0},
+  "required_total": 153.0,
+  "gap_credits": 112.0,
   "failed_courses": [{"course_name": "计算机组成原理", "score": 58.0, "credits": 4.0, "semester": "2024-2025-2"}]
 }
 ```
@@ -635,11 +635,15 @@ MATH102,线性代数,3,72,2024-2025-2,必修,是
 
 ```json
 [
-  {"major": "计算机科学与技术", "grade_year": "2024", "module": "必修", "required_credits": 115},
-  {"major": "计算机科学与技术", "grade_year": "2024", "module": "专业选修", "required_credits": 30},
-  {"major": "计算机科学与技术", "grade_year": "2024", "module": "通识选修", "required_credits": 20}
+  {"major": "计算机科学与技术", "grade_year": "2024", "module": "必修", "required_credits": 127},
+  {"major": "计算机科学与技术", "grade_year": "2024", "module": "专业选修", "required_credits": 10},
+  {"major": "计算机科学与技术", "grade_year": "2024", "module": "通识选修", "required_credits": 16}
 ]
 ```
+
+> 上述数字取自 `data/generated/credit_requirements_2024.json`（由 2024 级培养方案 PDF 解析得到）。
+> 三个专业：计算机科学与技术 153、人工智能 152、网络空间安全 152，模块学分之和均已与方案声明的
+> 毕业最低学分交叉校验一致。
 
 按 `专业 + 年级 + 模块` 覆盖写入，返回 `{"saved": 3}`。`module` 不在三档内返回 400。
 

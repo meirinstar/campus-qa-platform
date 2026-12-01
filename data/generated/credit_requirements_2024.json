@@ -1,0 +1,56 @@
+[
+  {
+    "major": "计算机科学与技术",
+    "grade_year": "2024",
+    "module": "必修",
+    "required_credits": 127.0
+  },
+  {
+    "major": "计算机科学与技术",
+    "grade_year": "2024",
+    "module": "通识选修",
+    "required_credits": 16.0
+  },
+  {
+    "major": "计算机科学与技术",
+    "grade_year": "2024",
+    "module": "专业选修",
+    "required_credits": 10.0
+  },
+  {
+    "major": "人工智能",
+    "grade_year": "2024",
+    "module": "必修",
+    "required_credits": 126.0
+  },
+  {
+    "major": "人工智能",
+    "grade_year": "2024",
+    "module": "通识选修",
+    "required_credits": 16.0
+  },
+  {
+    "major": "人工智能",
+    "grade_year": "2024",
+    "module": "专业选修",
+    "required_credits": 10.0
+  },
+  {
+    "major": "网络空间安全",
+    "grade_year": "2024",
+    "module": "必修",
+    "required_credits": 126.0
+  },
+  {
+    "major": "网络空间安全",
+    "grade_year": "2024",
+    "module": "通识选修",
+    "required_credits": 16.0
+  },
+  {
+    "major": "网络空间安全",
+    "grade_year": "2024",
+    "module": "专业选修",
+    "required_credits": 10.0
+  }
+]
