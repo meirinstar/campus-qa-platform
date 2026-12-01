@@ -234,11 +234,14 @@ class ConversationMemory:
         try:
             client = generator.client
             from app.core.config import get_settings
+            from app.rag.generator import thinking_params
             response = await client.chat.completions.create(
                 model=get_settings().llm_model,
                 messages=[{"role": "user", "content": summary_prompt}],
                 temperature=0.0,
                 max_tokens=200,
+                # 摘要只要一句话，审计/思考 token 会把 200 的预算吃光
+                extra_body=thinking_params(),
             )
             summary = response.choices[0].message.content
             return summary.strip() if summary else None
@@ -251,7 +254,9 @@ class ConversationMemory:
 # 全局单例
 # ============================================================
 
-# 默认配置：3000 token 上下文窗口（约等于 DeepSeek 4K 上下文的 75%）
+# 默认配置：3000 token 上下文窗口（约 5 轮带资料的长问答，超出后摘要压缩）
+# 注意：这里限制的是喂给模型的历史长度，与模型自身的 1M 上下文无关，
+# 压小是为了控制成本与延迟，不是模型装不下。
 _default_memory = ConversationMemory(
     max_tokens=3000,
     min_recent_rounds=3,

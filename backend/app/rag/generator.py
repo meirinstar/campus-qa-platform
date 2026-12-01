@@ -15,6 +15,26 @@ from app.rag.citation import build_citations, doc_label
 settings = get_settings()
 
 
+def thinking_params() -> dict:
+    """
+    百炼思考模式参数（enable_thinking 不是 OpenAI 标准字段，必须走 extra_body）
+
+    qwen4-max 这类混合思考模型默认开启深度思考，思考内容走 delta.reasoning_content，
+    而本项目只消费 delta.content；更要命的是 Qwen4 起思考 token 与回答共享
+    max_tokens 预算 —— 开着思考再用 max_tokens=2000，预算会被思维链吃光，
+    答案被截断甚至完全为空。所以默认关闭（LLM_THINKING=off），
+    需要更强推理时改成 low / high / xhigh 并同步把 max_tokens 调大。
+    """
+    mode = (get_settings().llm_thinking or "").strip().lower()
+    if mode in ("", "auto", "default"):
+        return {}  # 不传，沿用服务端默认（qwen4-max 为开启）
+    if mode in ("off", "false", "none", "0"):
+        return {"enable_thinking": False}
+    if mode in ("on", "true", "1"):
+        return {"enable_thinking": True}
+    return {"enable_thinking": True, "reasoning_effort": mode}  # low / high / xhigh
+
+
 class AnswerGenerator:
     """基于 OpenAI 兼容 API 的答案生成器"""
 
@@ -83,6 +103,7 @@ class AnswerGenerator:
             stream=True,
             temperature=0.0 if strict else 0.3,
             max_tokens=2000,
+            extra_body=thinking_params(),
         )
 
         async for chunk in stream:
@@ -132,6 +153,7 @@ class AnswerGenerator:
             stream=True,
             temperature=0.7,
             max_tokens=500,
+            extra_body=thinking_params(),
         )
 
         async for chunk in stream:

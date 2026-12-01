@@ -25,15 +25,21 @@ class Settings(BaseSettings):
     # Docker 部署时 API 与 Celery worker 必须指向同一个卷，否则异步索引写进去的向量查不到。
     chroma_persist_path: str = ""
 
-    # LLM（DeepSeek API）
+    # LLM（阿里云百炼 DashScope，OpenAI 兼容接口）
     llm_api_key: str = ""
-    llm_base_url: str = "https://api.deepseek.com/v1"
-    llm_model: str = "deepseek-chat"
+    llm_base_url: str = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    llm_model: str = "qwen4-max"
+    # 思考模式：off / low / high / xhigh / auto（auto = 不传，沿用服务端默认）
+    # qwen4-max 默认 enable_thinking=true、reasoning_effort=high，且思考 token
+    # 与最终回答共享 max_tokens 预算；本项目靠 Prompt 约束引用格式，默认关闭。
+    llm_thinking: str = "off"
 
-    # Embedding
+    # Embedding（可选）：留空用本地字符 n-gram 哈希向量（1024 维，零成本无需联网）
+    # 填百炼 text-embedding 系列可提升精度，但维度必须仍是 1024，
+    # 否则与已入库向量不匹配（需清空 chroma_data 重建）。
     embedding_api_key: str = ""
     embedding_base_url: str = ""
-    embedding_model: str = "text-embedding-ada-002"  # 可改为 deepseek-embedding 等
+    embedding_model: str = "text-embedding-v4"
 
     # JWT
     secret_key: str = "change-me-in-production"

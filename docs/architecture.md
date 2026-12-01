@@ -29,7 +29,7 @@
 ```
 业务需求                        技术需求                          选型
 ─────────────────────────────────────────────────────────────────────────────
-口语化提问                     语义理解 + 生成                   DeepSeek API（OpenAI 兼容）
+口语化提问                     语义理解 + 生成                   百炼 Qwen4-Max（OpenAI 兼容）
 回答必须基于真实规章           检索增强                          LangGraph 编排
 「第X条」这种精确词要能命中     单一向量检索不够                  向量 + BM25 + RRF 融合
 检索结果要能收窄到学生适用      元数据过滤                        doc_type / grade_years
@@ -72,7 +72,7 @@ graph TD
         F[(Redis)]
         G[(ChromaDB - 本地持久化)]
     end
-    H[DeepSeek LLM API]
+    H[百炼 Qwen4-Max API]
 
     A -->|HTTP / SSE| B
     B -->|/api/*| C

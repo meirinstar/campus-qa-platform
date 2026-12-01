@@ -66,7 +66,7 @@ class EmbeddingService:
         return self.embed_texts([text])[0]
 
     def _embed_api(self, texts: list[str]) -> list[list[float]]:
-        """DeepSeek / OpenAI 兼容 Embedding API"""
+        """百炼 / OpenAI 兼容 Embedding API"""
         import httpx
 
         # 截断长文本避免超出 token 限制

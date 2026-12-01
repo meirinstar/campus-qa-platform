@@ -67,8 +67,9 @@ services:
       CHROMA_HOST: chromadb
       CHROMA_PORT: "8000"
       LLM_API_KEY: ${LLM_API_KEY}
-      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.deepseek.com/v1}
-      LLM_MODEL: ${LLM_MODEL:-deepseek-chat}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}
+      LLM_MODEL: ${LLM_MODEL:-qwen4-max}
+      LLM_THINKING: ${LLM_THINKING:-off}
       EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
       EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-}
       SECRET_KEY: ${SECRET_KEY:-change-me-in-production}
@@ -101,8 +102,9 @@ services:
       CHROMA_HOST: chromadb
       CHROMA_PORT: "8000"
       LLM_API_KEY: ${LLM_API_KEY}
-      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.deepseek.com/v1}
-      LLM_MODEL: ${LLM_MODEL:-deepseek-chat}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}
+      LLM_MODEL: ${LLM_MODEL:-qwen4-max}
+      LLM_THINKING: ${LLM_THINKING:-off}
       EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
       EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-}
       SECRET_KEY: ${SECRET_KEY:-change-me-in-production}

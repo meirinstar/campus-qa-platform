@@ -23,7 +23,7 @@
 |--------|------|--------|---------|
 | `DATABASE_URL` | 数据库连接 | SQLite | 必须切换为 PostgreSQL |
 | `CHROMA_HOST` | 向量库地址 | localhost | 使用 Docker 服务名 `chromadb` |
-| `LLM_MODEL` | LLM 模型 | deepseek-chat | 确认生产环境可用且配额充足 |
+| `LLM_MODEL` | LLM 模型 | qwen4-max | 确认生产环境地域的 Key 与模型权限、配额充足 |
 | `DEBUG` | 调试模式 | false | 保持 false |
 
 ### 1.3 网络安全
@@ -41,7 +41,7 @@
 
 ```bash
 # ===== 必填 =====
-LLM_API_KEY=sk-your-deepseek-api-key         # DeepSeek / OpenAI API Key
+LLM_API_KEY=sk-your-dashscope-api-key        # 阿里云百炼 API Key（地域须与 Base URL 一致）
 SECRET_KEY=openssl-rand-hex-32-output        # JWT 签名密钥（生产必须换）
 
 # ===== 数据库 =====
@@ -51,8 +51,9 @@ POSTGRES_PASSWORD=STRONG_PASSWORD            # 生产必须修改
 POSTGRES_DB=campus_qa
 
 # ===== LLM =====
-LLM_BASE_URL=https://api.deepseek.com/v1     # 或其他 OpenAI 兼容 API
-LLM_MODEL=deepseek-chat
+LLM_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1   # 百炼兼容接口
+LLM_MODEL=qwen4-max
+LLM_THINKING=off                             # 关思考：思考 token 与回答共享输出预算
 
 # ===== Embedding（可选）=====
 # 留空使用本地字符 n-gram 哈希向量（零成本，精度略低）

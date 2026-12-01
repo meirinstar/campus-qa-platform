@@ -185,7 +185,7 @@ async def llm_based_route(question: str) -> Intent:
 
     用轻量 prompt + temperature=0 保证结果稳定
     """
-    from app.rag.generator import AnswerGenerator
+    from app.rag.generator import AnswerGenerator, thinking_params
     from app.core.config import get_settings
 
     generator = AnswerGenerator()
@@ -200,10 +200,12 @@ async def llm_based_route(question: str) -> Intent:
             model=settings.llm_model,
             messages=messages,
             temperature=0.0,
-            max_tokens=10,
+            max_tokens=16,
+            # 必须显式关闭思考：思考 token 会吃光 max_tokens，这里只会拿到空串
+            extra_body=thinking_params(),
         )
 
-        result = response.choices[0].message.content.strip().lower()
+        result = (response.choices[0].message.content or "").strip().lower()
         logger.debug(f"LLM 路由结果: {result} | 问题: {question[:80]}")
 
         if "query" in result:

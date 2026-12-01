@@ -23,7 +23,7 @@
 | 前端 | Next.js 14 + React 18 + TypeScript + Tailwind CSS + Zustand |
 | 后端 | FastAPI + SQLAlchemy Async + LangGraph + Pydantic |
 | 检索 | ChromaDB（向量）+ BM25（关键词）+ RRF 融合 + 启发式重排 |
-| LLM | DeepSeek API（OpenAI 兼容协议，可替换） |
+| LLM | 阿里云百炼 Qwen4-Max（OpenAI 兼容协议，可替换） |
 | 数据库 | PostgreSQL（生产）/ SQLite（开发） |
 | 部署 | Docker Compose + Nginx（限流 + SSE 免缓冲） |
 
@@ -79,7 +79,7 @@ SSE 事件类型：
 ### 前置要求
 
 - Python 3.11+ / Node.js 20+
-- 一个 OpenAI 兼容的 LLM API Key（默认 DeepSeek）
+- 一个阿里云百炼（DashScope）API Key，默认模型 `qwen4-max`
 
 ### 本地开发
 
@@ -205,9 +205,10 @@ cd backend && pytest
 
 | 环境变量 | 说明 | 默认值 |
 |---|---|---|
-| `LLM_API_KEY` | LLM API Key | 必填 |
-| `LLM_BASE_URL` | API 地址 | `https://api.deepseek.com/v1` |
-| `LLM_MODEL` | 模型名 | `deepseek-chat` |
+| `LLM_API_KEY` | 百炼 API Key（每地域独立） | 必填 |
+| `LLM_BASE_URL` | 兼容接口地址 | `https://dashscope.aliyuncs.com/compatible-mode/v1` |
+| `LLM_MODEL` | 模型名 | `qwen4-max` |
+| `LLM_THINKING` | 思考模式 `off`/`low`/`high`/`xhigh`/`auto` | `off` |
 | `EMBEDDING_API_KEY` | 留空则用本地字符 n-gram 哈希向量 | 空 |
 | `CAMPUS_NAME` | 学校名称（拒答话术） | `示范大学` |
 | `CONTACT_PHONE` | 教务处电话（拒答话术） | 占位值 |
@@ -216,6 +217,17 @@ cd backend && pytest
 | `ASYNC_INDEX_ENABLED` | 上传走 Celery 后台索引 | `false` |
 | `INDEX_VERSION_TTL` | BM25 版本检查间隔（秒） | `5` |
 | `CHROMA_PERSIST_PATH` | 向量库持久化目录（Docker 下 API 与 worker 需共享） | `./chroma_data` |
+
+> **关于 `LLM_THINKING`（Qwen4-Max 必看）**
+> `qwen4-max` 属混合思考模型，默认开启深度思考（`reasoning_effort=high`），且从 Qwen4 起
+> **思考 token 与最终回答共享 `max_tokens` 预算**。本项目单次只给 2000 token、靠 Prompt 约束
+> `[n]` 引用格式，开着思考会被思维链吃光预算，表现为「答案被截断或为空」。
+> 因此代码默认通过 `extra_body={"enable_thinking": false}` 关闭思考；需要更强推理时改成
+> `low`/`high`/`xhigh`，同时把 `generator.py` 里的 `max_tokens` 提到 8192 以上。
+>
+> 另外两点：百炼的 **API Key 与 Base URL 必须同地域**（跨地域调用直接 401）；
+> 官方推荐的业务空间专属域名形如 `https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1`，
+> 公共域名 `dashscope.aliyuncs.com` 仍可用。**Token Plan 套餐的 Base URL 官方禁止用于后端服务**，不要填。
 
 ## 已知边界
 
