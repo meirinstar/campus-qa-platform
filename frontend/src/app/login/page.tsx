@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { useAuth } from '@/lib/auth'
+import { useAuth, decodeTokenPayload } from '@/lib/auth'
 import { authApi } from '@/lib/api'
 
 export default function LoginPage() {
@@ -20,16 +20,17 @@ export default function LoginPage() {
     setLoading(true)
     try {
       const result = await authApi.login(username, password)
-      const payload = JSON.parse(atob(result.access_token.split('.')[1]))
+      const payload = decodeTokenPayload(result.access_token)
       login(result.access_token, result.refresh_token, {
         id: payload.sub,
         username: payload.username,
         role: payload.role,
         is_admin: payload.is_admin,
       })
-      router.push('/chat')
+      router.replace('/chat')
     } catch (err: any) {
-      setError(err.message || '登录失败')
+      console.error('[login] 失败：', err)
+      setError(err?.message || '登录失败')
     } finally {
       setLoading(false)
     }

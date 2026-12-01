@@ -27,10 +27,22 @@ async function request<T>(
   })
 
   if (res.status === 401) {
+    const err = await res.json().catch(() => ({ detail: '' }))
+    const detail = (err && err.detail) || '用户名或密码错误'
+
+    // 认证类接口返回 401 是「这次登录失败」，不是「登录态过期」：
+    // 若照样 window.location.href 跳转，整页刷新会把错误提示冲掉，
+    // 表现就是「点登录闪一下又回到登录页」，看不出任何原因。
+    if (endpoint.startsWith('/auth/')) {
+      throw new Error(detail)
+    }
+
     localStorage.removeItem('access_token')
     localStorage.removeItem('refresh_token')
-    window.location.href = '/login'
-    throw new Error('未登录')
+    if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
+      window.location.href = '/login'
+    }
+    throw new Error(detail || '登录已过期，请重新登录')
   }
 
   if (!res.ok) {
