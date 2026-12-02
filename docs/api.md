@@ -63,7 +63,7 @@
 // Request
 {
   "username": "admin",
-  "password": "123456"
+  "password": "your-password"
 }
 
 // Response 200
@@ -100,7 +100,7 @@ POST /auth/refresh?refresh_token=eyJ...
 ```json
 // Request
 {
-  "old_password": "123456",
+  "old_password": "your-old-password",
   "new_password": "newpassword123"  // 至少 6 位
 }
 

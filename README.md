@@ -99,7 +99,7 @@ npm install       # 仅首次
 npm run dev
 ```
 
-访问 `http://localhost:3000`，默认管理员 `admin / 123456`。
+访问 `http://localhost:3000`，默认管理员账号为 `admin`，密码请在 `.env` 中通过 `ADMIN_PASSWORD` 自行设置（首次启动时创建）。
 
 > **一键脚本**：`bash start_backend.sh` / `bash start_frontend.sh`。依赖若装在非默认解释器
 > （例如 `D:\python\python.exe`），要用 `PYTHON` 指定，**两套终端写法不同**：
@@ -134,7 +134,7 @@ npm run dev
 # 登录拿 token
 TOKEN=$(curl -s -X POST http://localhost:8000/api/v1/auth/login \
   -H 'Content-Type: application/json' \
-  -d '{"username":"admin","password":"123456"}' \
+  -d '{"username":"admin","password":"你的密码"}' \
   | python -c "import sys,json;print(json.load(sys.stdin)['access_token'])")
 
 # 批量导入

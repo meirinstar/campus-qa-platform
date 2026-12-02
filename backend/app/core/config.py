@@ -48,7 +48,7 @@ class Settings(BaseSettings):
 
     # 管理员
     admin_username: str = "admin"
-    admin_password: str = "123456"
+    admin_password: str = "change-me"
 
     # 应用
     app_name: str = "智能校园教务问答平台"
